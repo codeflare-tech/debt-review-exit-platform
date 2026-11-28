@@ -1,0 +1,11 @@
+# Netlify configuration for debt-review-exit-platform
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[functions]
+  directory = ".netlify/functions"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
+
