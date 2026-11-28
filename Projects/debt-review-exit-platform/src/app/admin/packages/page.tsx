@@ -1,59 +1,117 @@
 "use client";
 
-import { useState } from "react";
-import { PACKAGES } from "@/lib/site-config";
+import { useEffect, useState, useCallback } from "react";
 import { useToast, Badge, Button, Card, CardContent, Input, Textarea, Alert } from "@/components/ui";
 
 interface EditablePackage {
-  code: "A" | "B" | "C";
+  id: string;
+  code: string;
   slug: string;
   name: string;
   tier: string;
   description: string;
-  price: number;
+  priceCents: number;
   durationLabel: string;
+  targetServiceWeeks: number;
   featuresText: string;
-  featured?: boolean;
+  featured: boolean;
+  updatedAt: string;
 }
 
-function toEditable(): EditablePackage[] {
-  return PACKAGES.map((p) => ({
-    code: p.code,
-    slug: p.slug,
-    name: p.name,
-    tier: p.tier,
-    description: p.description,
-    price: p.price,
-    durationLabel: p.durationLabel,
-    featuresText: p.features.join("\n"),
-    featured: p.featured,
-  }));
+function featuresToWeeks(label: string): number {
+  const l = label.toLowerCase();
+  if (l.includes("less than") || l.includes("day")) return 0;
+  if (l.includes("week")) { const n = parseInt(l, 10); return Number.isFinite(n) ? n : 3; }
+  if (l.includes("month")) { const n = parseInt(l, 10); return Number.isFinite(n) ? n * 4 : 12; }
+  return 0;
 }
 
 export default function AdminPackagesPage() {
   const { pushToast } = useToast();
-  const [draft, setDraft] = useState<EditablePackage[]>(toEditable);
-  const [saved, setSaved] = useState(false);
+  const [draft, setDraft] = useState<EditablePackage[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [lastSaved, setLastSaved] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const updateField = <K extends keyof EditablePackage>(code: string, field: K, value: EditablePackage[K]) => {
-    setDraft((prev) => prev.map((p) => (p.code === code ? { ...p, [field]: value } : p)));
-    setSaved(false);
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/packages", { cache: "no-store" });
+      const data = await res.json();
+      if (!data.ok || !Array.isArray(data.packages)) throw new Error(data.error ?? "Load failed");
+      setDraft(
+        data.packages.map((p: Record<string, unknown>, i: number) => ({
+          id: String(p.id),
+          code: String.fromCharCode(65 + i),
+          slug: String(p.slug),
+          name: String(p.name),
+          tier: String(p.tier ?? ""),
+          description: String(p.description ?? ""),
+          priceCents: Number(p.priceCents),
+          durationLabel: String(p.durationLabel ?? ""),
+          targetServiceWeeks: Number(p.targetServiceWeeks ?? 0),
+          featuresText: (p.features as string[]).join("\n"),
+          featured: Boolean(p.featured),
+          updatedAt: String(p.updatedAt ?? ""),
+        }))
+      );
+      setDirty(false);
+      setLastSaved(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load packages");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const updateField = <K extends keyof EditablePackage>(slug: string, field: K, value: EditablePackage[K]) => {
+    setDraft((prev) => prev.map((p) => (p.slug === slug ? { ...p, [field]: value } : p)));
+    setDirty(true);
   };
 
-  const handleSave = () => {
-    setSaved(true);
-    pushToast({
-      type: "success",
-      title: "Package changes saved (demo)",
-      description: "Values live in this screen only — no database write occurred.",
-    });
+  const handleSave = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/packages", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          packages: draft.map((p) => ({
+            slug: p.slug,
+            name: p.name,
+            tier: p.tier,
+            description: p.description,
+            priceCents: p.priceCents,
+            durationLabel: p.durationLabel,
+            targetServiceWeeks: featuresToWeeks(p.durationLabel),
+            featured: p.featured,
+            features: p.featuresText.split("\n").map((f) => f.trim()).filter(Boolean),
+          })),
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw new Error(data.error ?? "Save failed");
+      setDirty(false);
+      setLastSaved(data.savedAt ?? new Date().toISOString());
+      pushToast({ type: "success", title: "Packages saved", description: "Changes are now live on the public site." });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Could not save packages";
+      setError(msg);
+      pushToast({ type: "error", title: "Save failed", description: msg });
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleReset = () => {
-    setDraft(toEditable());
-    setSaved(false);
-    pushToast({ type: "info", title: "Restored configured defaults" });
-  };
+  if (loading) {
+    return <div className="p-8 text-center text-text-secondary">Loading packages…</div>;
+  }
 
   return (
     <div className="space-y-6">
@@ -61,30 +119,33 @@ export default function AdminPackagesPage() {
         <div>
           <h1 className="text-2xl font-heading font-bold text-text">Packages</h1>
           <p className="text-sm text-text-secondary mt-1">
-            Configure the three packages published by the public site.
+            Edit the three published packages. Saving writes to the database and updates the public site.
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={handleReset}>Reset to defaults</Button>
-          <Button size="sm" onClick={handleSave}>Save changes</Button>
+          <Button variant="outline" size="sm" onClick={() => void load()} disabled={saving}>Reload</Button>
+          <Button size="sm" onClick={() => void handleSave()} disabled={saving || !dirty || draft.length === 0}>
+            {saving ? "Saving…" : dirty ? "Save changes" : "Saved"}
+          </Button>
         </div>
       </div>
 
-      <Alert variant="warning" title="Demo preview">
-        These fields are prefilled from the shared <span className="font-mono">site-config</span> and are editable
-        for preview only. Saving updates local state — it does not persist to the database or change public
-        pricing. No payment, deposit or subscription is enabled.
-      </Alert>
+      {error && <Alert variant="error" title="Error">{error}</Alert>}
 
-      {saved && (
+      {lastSaved && !dirty && (
         <p className="text-xs font-semibold text-success bg-green-50 border border-green-200 rounded-lg px-4 py-2.5">
-          Changes saved locally just now. They will reset when this page is reloaded.
+          Saved to database at {new Date(lastSaved).toLocaleString("en-ZA")} — reflected on the public site.
+        </p>
+      )}
+      {dirty && (
+        <p className="text-xs font-semibold text-warning bg-yellow-50 border border-yellow-200 rounded-lg px-4 py-2.5">
+          You have unsaved changes. Click “Save changes” to publish them.
         </p>
       )}
 
       <div className="grid lg:grid-cols-3 gap-6 items-start">
         {draft.map((p) => (
-          <Card key={p.code} className={`overflow-hidden ${p.featured ? "border-royal shadow-md ring-2 ring-royal/10" : ""}`}>
+          <Card key={p.slug} className={`overflow-hidden ${p.featured ? "border-royal shadow-md ring-2 ring-royal/10" : ""}`}>
             <div className="px-5 py-4 border-b border-divider flex items-center justify-between">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-teal">Package {p.code}</p>
@@ -97,38 +158,44 @@ export default function AdminPackagesPage() {
               <Input
                 label="Package name"
                 value={p.name}
-                onChange={(e) => updateField(p.code, "name", e.target.value)}
+                onChange={(e) => updateField(p.slug, "name", e.target.value)}
                 aria-label={`Package ${p.code} name`}
+              />
+              <Input
+                label="Tier label"
+                value={p.tier}
+                onChange={(e) => updateField(p.slug, "tier", e.target.value)}
+                aria-label={`Package ${p.code} tier`}
               />
 
               <p className="text-xs text-text-secondary leading-relaxed">{p.description}</p>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-medium text-text-secondary mb-1.5" htmlFor={`price-${p.code}`}>
+                  <label className="block text-sm font-medium text-text-secondary mb-1.5" htmlFor={`price-${p.slug}`}>
                     Price (ZAR)
                   </label>
                   <div className="relative">
                     <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-text-secondary">R</span>
                     <input
-                      id={`price-${p.code}`}
+                      id={`price-${p.slug}`}
                       type="number"
                       min={0}
-                      value={p.price}
-                      onChange={(e) => updateField(p.code, "price", Number(e.target.value))}
+                      value={p.priceCents / 100}
+                      onChange={(e) => updateField(p.slug, "priceCents", Math.round(Number(e.target.value) * 100))}
                       className="w-full bg-surface border border-divider rounded-lg pl-7 pr-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-royal/20 focus:border-royal"
                     />
                   </div>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-text-secondary mb-1.5" htmlFor={`dur-${p.code}`}>
+                  <label className="block text-sm font-medium text-text-secondary mb-1.5" htmlFor={`dur-${p.slug}`}>
                     Duration
                   </label>
                   <input
-                    id={`dur-${p.code}`}
+                    id={`dur-${p.slug}`}
                     type="text"
                     value={p.durationLabel}
-                    onChange={(e) => updateField(p.code, "durationLabel", e.target.value)}
+                    onChange={(e) => updateField(p.slug, "durationLabel", e.target.value)}
                     className="w-full bg-surface border border-divider rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-royal/20 focus:border-royal"
                   />
                 </div>
@@ -137,7 +204,7 @@ export default function AdminPackagesPage() {
               <Textarea
                 label="Features (one per line)"
                 value={p.featuresText}
-                onChange={(e) => updateField(p.code, "featuresText", e.target.value)}
+                onChange={(e) => updateField(p.slug, "featuresText", e.target.value)}
                 rows={7}
                 aria-label={`Package ${p.code} features`}
               />
@@ -147,7 +214,7 @@ export default function AdminPackagesPage() {
                   {p.featuresText.split("\n").filter((f) => f.trim()).length} features
                 </span>
                 <span className="text-sm font-heading font-bold text-primary">
-                  R{p.price.toLocaleString("en-ZA")} <span className="text-xs font-normal text-text-secondary">/ {p.durationLabel}</span>
+                  R{(p.priceCents / 100).toLocaleString("en-ZA")} <span className="text-xs font-normal text-text-secondary">/ {p.durationLabel}</span>
                 </span>
               </div>
             </CardContent>
@@ -156,7 +223,9 @@ export default function AdminPackagesPage() {
       </div>
 
       <div className="flex justify-end">
-        <Button onClick={handleSave}>Save changes</Button>
+        <Button onClick={() => void handleSave()} disabled={saving || !dirty || draft.length === 0}>
+          {saving ? "Saving…" : dirty ? "Save changes" : "Saved"}
+        </Button>
       </div>
 
       <p className="text-xs text-text-secondary text-center pb-2">

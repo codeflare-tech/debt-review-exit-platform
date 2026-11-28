@@ -120,5 +120,34 @@ export const LEGAL_NAV = [
 
 // Compliance disclaimer reused across pages. No guaranteed outcomes,
 // no NCR/bureau affiliation claims.
+// ============================================================
+// DIRECT BANK TRANSFER (EFT) CONFIGURATION
+// ⚠ PLACEHOLDER VALUES — replace with your real bank account
+// details before accepting live payments. These are shown to
+// clients on the checkout page.
+// ============================================================
+export const BANK_DETAILS = {
+  accountHolder: "Debt Review Exit (Pty) Ltd",
+  bankName: "Your Bank Name",
+  accountType: "Business / Cheque",
+  accountNumber: "0000000000",
+  branchCode: "000000",
+  referenceHint: "Use your order reference as the payment reference",
+};
+
+// Official banking sites/apps. On a phone these typically open the bank's
+// app or its mobile site. They do NOT prefill the payment — the client enters
+// the details above in their own banking app.
+export const BANKS = [
+  { key: "capitec", label: "Capitec", url: "https://www.capitecbank.co.za/", appUrl: "capitec://" },
+  { key: "fnb", label: "FNB", url: "https://www.fnb.co.za/", appUrl: "fnb://" },
+  { key: "absa", label: "ABSA", url: "https://www.absa.co.za/", appUrl: "absa://" },
+  { key: "standard", label: "Standard Bank", url: "https://www.standardbank.co.za/", appUrl: "standardbank://" },
+  { key: "nedbank", label: "Nedbank", url: "https://www.nedbank.co.za/", appUrl: "nedbank://" },
+  { key: "tyme", label: "TymeBank", url: "https://tymebank.co.za/", appUrl: "tyme://" },
+  { key: "discovery", label: "Discovery Bank", url: "https://www.discovery.bank/", appUrl: "discoverybank://" },
+  { key: "other", label: "Other bank", url: "", appUrl: "" },
+];
+
 export const COMPLIANCE_DISCLAIMER =
   "We are an independent private company and are not affiliated with, endorsed by, or acting on behalf of the National Credit Regulator, any credit bureau, any court, or any financial institution. We do not guarantee removal from debt review or any particular outcome. Eligibility is assessed case by case and all service periods are targets subject to eligibility, document completeness, professional review and third-party processing.";

@@ -2,10 +2,10 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import {
   BUSINESS,
-  PACKAGES,
   COMPLIANCE_DISCLAIMER,
   type PackageConfig,
 } from "@/lib/site-config";
+import { getPublicPackages } from "@/lib/package-data";
 import {
   Table,
   TableHead,
@@ -20,6 +20,9 @@ export const metadata: Metadata = {
   description:
     "Compare our three transparent debt-review exit packages: Standard, Comprehensive and Premium. Clear fees, disclosed before any work begins.",
 };
+
+// Read packages from the database on each request so admin edits go live.
+export const dynamic = "force-dynamic";
 
 function Check() {
   return (
@@ -100,21 +103,29 @@ function PackageCard({ p }: { p: PackageConfig }) {
           </li>
         ))}
       </ul>
-      <Link
-        href={`/eligibility?package=${p.code.toLowerCase()}`}
-        className={`mt-7 block text-center font-semibold px-5 py-3 rounded-lg transition-colors ${
-          p.featured
-            ? "bg-royal text-white hover:bg-primary"
-            : "bg-primary-50 text-primary hover:bg-primary-600 hover:text-white"
-        }`}
-      >
-        Get started
-      </Link>
+      <div className="mt-6 flex flex-col gap-3">
+        <Link
+          href={`/checkout/${p.slug}`}
+          className={`block text-center font-semibold px-5 py-3 rounded-lg transition-colors ${
+            p.featured
+              ? "bg-royal text-white hover:bg-primary"
+              : "bg-teal text-white hover:bg-teal-500"
+          }`}
+        >
+          Pay now — R{p.price.toLocaleString("en-ZA")}
+        </Link>
+        <Link
+          href={`/eligibility?package=${p.code.toLowerCase()}`}
+          className="block text-center text-sm font-semibold px-5 py-2 text-royal hover:underline"
+        >
+          Check eligibility first
+        </Link>
+      </div>
     </div>
   );
 }
 
-function ComparisonTable() {
+function ComparisonTable({ packages }: { packages: PackageConfig[] }) {
   const rows: { label: string; values: [string, string, string] }[] = [
     { label: "Eligibility assessment", values: ["Included", "Included", "Included"] },
     { label: "Document review", values: ["Standard", "Comprehensive", "Comprehensive"] },
@@ -142,7 +153,7 @@ function ComparisonTable() {
           <Table>
             <TableHead>
               <TableHeader>Feature</TableHeader>
-              {PACKAGES.map((p) => (
+              {packages.map((p) => (
                 <TableHeader key={p.code}>{p.name}</TableHeader>
               ))}
             </TableHead>
@@ -157,7 +168,7 @@ function ComparisonTable() {
               ))}
               <TableRow>
                 <TableCell className="font-medium">Price</TableCell>
-                {PACKAGES.map((p) => (
+                {packages.map((p) => (
                   <TableCell key={p.code} className="font-bold text-primary">
                     {p.priceLabel}
                   </TableCell>
@@ -216,13 +227,14 @@ function FeesSection() {
   );
 }
 
-export default function PackagesPage() {
+export default async function PackagesPage() {
+  const packages = await getPublicPackages();
   return (
     <>
       <PageHero />
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
         <div className="grid md:grid-cols-3 gap-6 items-stretch">
-          {PACKAGES.map((p) => (
+          {packages.map((p) => (
             <PackageCard key={p.code} p={p} />
           ))}
         </div>
@@ -231,7 +243,7 @@ export default function PackagesPage() {
           document completeness, professional review and third-party processing.
         </p>
       </section>
-      <ComparisonTable />
+      <ComparisonTable packages={packages} />
       <FeesSection />
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-4">
         <div className="bg-gradient-to-br from-royal to-primary rounded-2xl px-8 py-14 text-center text-white">

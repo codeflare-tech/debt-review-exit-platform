@@ -158,6 +158,7 @@ const NAV: { label: string; href: string; icon: IconName }[] = [
   { label: "Clients", href: "/admin/clients", icon: "users" },
   { label: "Documents", href: "/admin/documents", icon: "file" },
   { label: "Users", href: "/admin/users", icon: "shield" },
+  { label: "Orders", href: "/admin/orders", icon: "wallet" },
   { label: "Packages", href: "/admin/packages", icon: "box" },
   { label: "Finance", href: "/admin/finance", icon: "wallet" },
   { label: "Reports", href: "/admin/reports", icon: "chart" },

@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { BUSINESS, LEGAL_NAV, PUBLIC_NAV, PACKAGES } from "@/lib/site-config";
+import { BUSINESS, LEGAL_NAV, PUBLIC_NAV } from "@/lib/site-config";
+import { FooterPackages } from "./footer-packages";
 
 export function SiteFooter() {
   return (
@@ -38,13 +39,7 @@ export function SiteFooter() {
           <div>
             <h3 className="text-white text-sm font-semibold mb-4">Packages</h3>
             <ul className="space-y-2.5 text-sm">
-              {PACKAGES.map((p) => (
-                <li key={p.code}>
-                  <Link href={`/packages#package-${p.code}`} className="hover:text-white transition-colors">
-                    Package {p.code} — {p.name} ({p.priceLabel})
-                  </Link>
-                </li>
-              ))}
+              <FooterPackages />
             </ul>
           </div>
 

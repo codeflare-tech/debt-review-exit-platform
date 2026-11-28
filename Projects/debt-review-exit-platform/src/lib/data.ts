@@ -212,7 +212,72 @@ export async function createSupportTicket(input: { userId: string; subject: stri
 
 // ---- Packages ----
 export async function listPackages() {
-  return prismaClient.package.findMany({ where: { status: "active" }, orderBy: { name: "asc" } });
+  return prismaClient.package.findMany({ where: { status: "active" }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
+}
+
+// Full package records including features — used by public + admin views.
+export async function listPackagesWithFeatures() {
+  return prismaClient.package.findMany({
+    where: { status: "active" },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    include: { packageFeatures: { orderBy: { sortOrder: "asc" } } },
+  });
+}
+
+export type PackageUpdateInput = {
+  name: string;
+  tier: string;
+  priceCents: number;
+  targetServiceWeeks: number;
+  durationLabel: string;
+  description: string;
+  isFeatured: boolean;
+  features: string[];
+};
+
+// Upsert a package by slug and replace its feature list atomically.
+export async function savePackage(slug: string, input: PackageUpdateInput) {
+  const existing = await prismaClient.package.findUnique({ where: { slug } });
+  const id = existing?.id ?? uid();
+  await prismaClient.$transaction(async (tx) => {
+    await tx.package.upsert({
+      where: { slug },
+      create: {
+        id, slug,
+        name: input.name,
+        tier: input.tier,
+        priceCents: input.priceCents,
+        targetServiceWeeks: input.targetServiceWeeks,
+        durationLabel: input.durationLabel,
+        description: input.description,
+        isFeatured: input.isFeatured,
+        currency: "ZAR",
+        status: "active",
+        sortOrder: existing?.sortOrder ?? 99,
+      },
+      update: {
+        name: input.name,
+        tier: input.tier,
+        priceCents: input.priceCents,
+        targetServiceWeeks: input.targetServiceWeeks,
+        durationLabel: input.durationLabel,
+        description: input.description,
+        isFeatured: input.isFeatured,
+      },
+    });
+    await tx.packageFeature.deleteMany({ where: { packageId: id } });
+    for (let i = 0; i < input.features.length; i++) {
+      const feature = input.features[i].trim();
+      if (!feature) continue;
+      await tx.packageFeature.create({
+        data: { id: uid(), packageId: id, feature, sortOrder: i + 1 },
+      });
+    }
+  });
+  return prismaClient.package.findUnique({
+    where: { slug },
+    include: { packageFeatures: { orderBy: { sortOrder: "asc" } } },
+  });
 }
 
 export async function findPackageById(id: string) {
@@ -280,6 +345,91 @@ export async function findWebsiteContent(key: string) {
 
 export async function listWebsiteContent() {
   return prismaClient.websiteContent.findMany({ orderBy: { updatedAt: "desc" } });
+}
+
+// ---- Direct EFT purchase orders ----
+export type OrderView = {
+  id: string;
+  reference: string;
+  packageSlug: string;
+  packageName: string;
+  amountCents: number;
+  currency: string;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string | null;
+  bankKey: string | null;
+  status: string;
+  proofName: string | null;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+  confirmedAt: string | null;
+};
+
+function toOrderView(o: {
+  id: string; reference: string; packageSlug: string; packageName: string;
+  amountCents: number; currency: string; customerName: string; customerEmail: string;
+  customerPhone: string | null; bankKey: string | null; status: string;
+  proofName: string | null; notes: string | null; createdAt: Date; updatedAt: Date;
+  confirmedAt: Date | null;
+}): OrderView {
+  return {
+    id: o.id, reference: o.reference, packageSlug: o.packageSlug, packageName: o.packageName,
+    amountCents: o.amountCents, currency: o.currency, customerName: o.customerName,
+    customerEmail: o.customerEmail, customerPhone: o.customerPhone, bankKey: o.bankKey,
+    status: o.status, proofName: o.proofName, notes: o.notes,
+    createdAt: o.createdAt.toISOString(), updatedAt: o.updatedAt.toISOString(),
+    confirmedAt: o.confirmedAt ? o.confirmedAt.toISOString() : null,
+  };
+}
+
+export async function createOrder(input: {
+  reference: string; packageId: string; packageSlug: string; packageName: string;
+  amountCents: number; customerName: string; customerEmail: string; customerPhone: string | null;
+}) {
+  const o = await prismaClient.purchaseOrder.create({
+    data: { id: uid(), ...input, currency: "ZAR", status: "awaiting_payment" },
+  });
+  return toOrderView(o);
+}
+
+export async function findOrder(reference: string) {
+  const o = await prismaClient.purchaseOrder.findUnique({ where: { reference } });
+  return o ? toOrderView(o) : null;
+}
+
+export async function listOrders() {
+  const rows = await prismaClient.purchaseOrder.findMany({ orderBy: { createdAt: "desc" }, take: 200 });
+  return rows.map(toOrderView);
+}
+
+export async function setOrderBank(reference: string, bankKey: string) {
+  const o = await prismaClient.purchaseOrder.update({ where: { reference }, data: { bankKey } });
+  return toOrderView(o);
+}
+
+export async function submitPaymentProof(reference: string, proofName: string) {
+  const o = await prismaClient.purchaseOrder.update({
+    where: { reference },
+    data: { proofName, status: "awaiting_confirmation" },
+  });
+  return toOrderView(o);
+}
+
+export async function confirmOrder(reference: string, confirmedBy: string) {
+  const o = await prismaClient.purchaseOrder.update({
+    where: { reference },
+    data: { status: "confirmed", confirmedAt: new Date(), confirmedBy },
+  });
+  return toOrderView(o);
+}
+
+export async function cancelOrder(reference: string) {
+  const o = await prismaClient.purchaseOrder.update({
+    where: { reference }, data: { status: "cancelled" },
+  });
+  return toOrderView(o);
 }
 
 // ---- Sessions (prisma-native) ----

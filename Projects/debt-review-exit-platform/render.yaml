@@ -9,13 +9,17 @@ services:
     envVars:
       - key: DATABASE_URL
         sync: false
-        value: ${DATABASE_URL}
+        # REPLACE WITH YOUR POSTGRESQL CONNECTION STRING
+        # Example: postgresql://user:pass@host:5432/dbname
+        value: __POSTGRESQL_CONNECTION_STRING__
       - key: SESSION_SECRET
         sync: false
-        generate: true
+        # Generate with: openssl rand -hex 32
+        value: __SESSION_SECRET__
       - key: CSRF_SECRET
         sync: false
-        generate: true
+        # Generate with: openssl rand -hex 16
+        value: __CSRF_SECRET__
       - key: APP_ORIGIN
         sync: false
         value: https://debt-review-exit-platform.onrender.com
