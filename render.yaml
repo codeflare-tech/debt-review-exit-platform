@@ -41,7 +41,7 @@ services:
         value: __CSRF_SECRET__
       - key: APP_ORIGIN
         sync: false
-        value: https://debt-review-exit-platform.onrender.com
+        value: "https://debt-review-exit-platform.onrender.com"
       - key: PAYMENT_WORKFLOW_APPROVED
         sync: false
         value: "false"
