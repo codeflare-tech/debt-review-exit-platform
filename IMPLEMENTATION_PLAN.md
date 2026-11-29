@@ -44,3 +44,13 @@ Single Next.js 16 App-Router app:
 
 ## Deliverable status gates
 - Public site works → client register/login → email verify → applications stored → document upload → admin review → case manager assignment → real progress visible to client → status updates → messaging → notifications → RBAC all paths → reports use real data → package mgmt works → payment compliance enforced → sensitive docs protected → responsive → tests pass → production config documented.
+
+## Production deployment (Oracle Cloud — always-free)
+- **Host:** Free Tier → `Ampere A1 Compute VM` (Ubuntu 24.04 arm64). Install Docker, `git clone` the repo, run `docker compose -f docker-compose.prod.yml up -d`.
+- Stack: `web` (Next.js 16 + `/api` + Prisma, port 3000) + `db` (PostgreSQL 17, persistent volume, internal bridge only).
+- `start-prod.sh` waits for the DB and applies `prisma:migrate deploy` on boot, so first `docker compose up` seeds the schema automatically.
+- Security: Postgres never exposed to the internet; keep `.env.prod` server-side and git-ignored.
+- Autodeploy: cron/systemd timer runs `git pull && docker compose ... --build` nightly, or attach a GitHub webhook.
+
+## Progression status
+- `db:push` / `prisma:migrate deploy` available; seed and default data provisioning documented separately.

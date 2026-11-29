@@ -42,9 +42,14 @@ ENV ATOMICMAIL_EMAIL=${ATOMICMAIL_EMAIL}
 ENV ATOMICMAIL_API_KEY=${ATOMICMAIL_API_KEY}
 ENV MALWARE_SCANNER=${MALWARE_SCANNER}
 
+# Create uploads directory for document storage
+RUN mkdir -p uploads
+
 # Render assigns $PORT dynamically — honor it
 ENV PORT=${PORT:-3000}
 EXPOSE $PORT
 
-# Start the Next.js production server
-CMD ["npm", "run", "start"]
+# Production entrypoint: waits for the DB, applies migrations, then starts
+COPY --from=base /app/start-prod.sh ./
+RUN chmod +x /app/start-prod.sh
+CMD ["./start-prod.sh"]
