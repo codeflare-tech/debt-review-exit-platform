@@ -23,44 +23,28 @@ type CheckoutProps = {
   step: "details" | "pay" | "done";
 };
 
-// Build a bank-specific deep link carrying the payment details.
-// Amount uses rand (major units) — the convention bank apps expect.
-function buildPaymentDeepLink(bankKey: string, order: Order): string | null {
-  const amount = (order.amountCents / 100).toFixed(2);
-  const reference = encodeURIComponent(order.reference);
-  const payee = encodeURIComponent(BANK_DETAILS.accountHolder);
-  const account = encodeURIComponent(BANK_DETAILS.accountNumber);
-  const branch = encodeURIComponent(BANK_DETAILS.branchCode);
-  const common = `amount=${amount}&reference=${reference}&payee=${payee}&account=${account}&branch=${branch}`;
-
-  switch (bankKey) {
-    case "capitec":
-      return `https://pay.capitecbank.co.za/payme/cappay?${common}`;
-    case "fnb":
-      return `https://www.online.fnb.co.za/banking/mobileservices?${common}`;
-    case "absa":
-      return `absabankingappurlscheme://payment?${common}`;
-    case "standard":
-      return `standardbank://payment?${common}`;
-    case "nedbank":
-      return `nedbank://payment?${common}`;
-    case "tyme":
-      return `tyme://payment?${common}`;
-    case "discovery":
-      return `discoverybank://payment?${common}`;
-    default:
-      return null;
-  }
-}
-
-function bankFallbackUrl(bankKey: string): string {
+// Build a real "open the banking app" target. We do NOT fabricate payment URLs
+// (banks reject those). On mobile we try the bank's app scheme; if the app is
+// not installed we fall back to its official app-store listing. On desktop we
+// open the bank's website. The customer pays using the EFT details shown.
+function buildBankLaunch(bankKey: string, isIOS: boolean): { primary: string; fallback: string } {
   const bank = BANKS.find((b) => b.key === bankKey);
-  return bank?.appUrl || bank?.url || "";
+  if (!bank) return { primary: "", fallback: "" };
+  const store = isIOS ? bank.appStore : bank.playStore;
+  const fallback = store || bank.url;
+  const primary = bank.scheme || fallback;
+  // A real Capitec PayMe link, when configured, is the one genuine pre-filled
+  // payment hand-off. It is generated inside the Capitec app by the merchant.
+  if (bankKey === "capitec" && BANK_DETAILS.payMeUrl) {
+    return { primary: BANK_DETAILS.payMeUrl, fallback };
+  }
+  return { primary, fallback };
 }
 
 export default function CheckoutForm({ pkg, order, step }: CheckoutProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [copied, setCopied] = useState(false);
 
   // Step 1 — create the order, then move to the payment step.
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -86,13 +70,11 @@ export default function CheckoutForm({ pkg, order, step }: CheckoutProps) {
     }
   }
 
-  // Step 2 — hand off into the banking app with payment details pre-filled.
+  // Step 2 — hand off into the banking app. On mobile we try the app scheme and
+  // fall back to the app store if it does not open; on desktop we open the
+  // bank's website. The EFT details are shown for the customer to complete.
   function handleBankClick(bankKey: string) {
     if (!order) return;
-    const deepLink = buildPaymentDeepLink(bankKey, order);
-    const fallback = bankFallbackUrl(bankKey);
-    const target = deepLink || fallback;
-    if (!target) return;
 
     // Record the chosen bank (best effort — never blocks the redirect).
     fetch("/api/orders", {
@@ -102,19 +84,47 @@ export default function CheckoutForm({ pkg, order, step }: CheckoutProps) {
     }).catch(() => {});
 
     const ua = navigator.userAgent;
-    const isMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(ua);
+    const isIOS = /iPad|iPhone|iPod/i.test(ua);
+    const isMobile = isIOS || /Android|Mobi/i.test(ua);
+    const { primary, fallback } = buildBankLaunch(bankKey, isIOS);
+    if (!primary) return;
 
-    if (isMobile) {
-      // Same-tab navigation is the only reliable way to hand off to an app.
-      window.location.href = target;
-      // If the app never opened, fall back to the bank's website.
-      window.setTimeout(() => {
-        if (document.visibilityState === "visible" && fallback) {
-          window.location.href = fallback;
-        }
-      }, 1200);
-    } else {
-      window.open(target, "_blank", "noopener,noreferrer");
+    if (!isMobile) {
+      window.open(fallback === primary ? primary : fallback, "_blank", "noopener,noreferrer");
+      return;
+    }
+
+    // Try the app first. If the app is not installed the page stays visible,
+    // so send the customer to the official app listing instead.
+    const start = Date.now();
+    window.location.href = primary;
+    window.setTimeout(() => {
+      const elapsed = Date.now() - start;
+      if (document.visibilityState === "visible" && elapsed < 2500 && fallback) {
+        window.location.href = fallback;
+      }
+    }, 1200);
+  }
+
+  // Copy the EFT details to the clipboard for pasting into the banking app.
+  async function copyPaymentDetails() {
+    if (!order) return;
+    const amount = (order.amountCents / 100).toFixed(2);
+    const text = [
+      `Bank: ${BANK_DETAILS.bankName}`,
+      `Account holder: ${BANK_DETAILS.accountHolder}`,
+      `Account number: ${BANK_DETAILS.accountNumber}`,
+      `Branch code: ${BANK_DETAILS.branchCode}`,
+      `Amount: R${amount}`,
+      `Reference: ${order.reference}`,
+    ].join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2500);
+    } catch {
+      // Clipboard may be blocked; the details remain visible on screen.
+      setCopied(false);
     }
   }
 
@@ -144,14 +154,24 @@ export default function CheckoutForm({ pkg, order, step }: CheckoutProps) {
         <h1 className="mt-6 text-3xl font-heading font-bold text-primary">Complete your purchase</h1>
 
         <div className="mt-6">
-          <div className="bg-card rounded-lg shadow">
-            <div className="px-6 py-4">
+          <div className="bg-card rounded-lg shadow p-6">
+            <div className="border-b border-border/60 pb-3">
               <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-primary text-white">
                 Package {pkg.code}
               </span>
               <h2 className="mt-2 text-xl font-semibold text-text">{pkg.name}</h2>
               <p className="text-sm text-text-secondary mt-1">{pkg.description}</p>
             </div>
+            <div className="flex items-baseline justify-between py-3">
+              <span className="text-sm text-text-secondary">Total to pay</span>
+              <span className="text-3xl font-heading font-bold text-primary">
+                R{pkg.price.toLocaleString("en-ZA")}
+              </span>
+            </div>
+            <p className="text-xs text-text-secondary mt-2">
+              Payable by direct bank transfer or your banking app. Confirmation will be emailed to
+              the address you provide below.
+            </p>
           </div>
         </div>
 
@@ -246,13 +266,22 @@ export default function CheckoutForm({ pkg, order, step }: CheckoutProps) {
                   <span className="font-mono font-bold">{order.reference}</span>
                 </div>
               </div>
+              <button
+                type="button"
+                onClick={copyPaymentDetails}
+                className="mt-4 w-full border border-primary text-primary hover:bg-primary hover:text-white font-semibold py-2.5 px-4 rounded-lg transition-colors"
+              >
+                {copied ? "Copied — paste into your banking app" : "Copy all payment details"}
+              </button>
             </div>
 
             <div className="bg-card rounded-lg shadow p-6">
-              <h3 className="text-lg font-semibold text-text mb-4">2. Pay in your Banking App</h3>
+              <h3 className="text-lg font-semibold text-text mb-4">2. Open your Banking App</h3>
               <p className="text-sm text-text-secondary mb-4">
-                Tap your bank. On a phone the banking app opens with the amount, reference and payee
-                details pre-filled. Review and authorise the payment in the app.
+                Tap your bank to open its app on your phone. On a desktop it opens the bank&apos;s
+                website. Your payment details are not pre-filled — use the{" "}
+                <strong className="font-semibold">Copy all payment details</strong> button above,
+                then paste them into the app and authorise the transfer.
               </p>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {BANKS.map((b) => (

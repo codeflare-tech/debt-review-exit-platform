@@ -268,14 +268,14 @@ function AdminShell({ children }: { children: ReactNode }) {
         <div className="px-5 py-4 border-t border-white/10">
           <div className="rounded-lg bg-white/5 border border-white/10 p-3">
             <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-warning" />
-              <p className="text-xs font-semibold text-white/90">Demo preview</p>
+              <span className="w-2 h-2 rounded-full bg-teal" />
+              <p className="text-xs font-semibold text-white/90">Live console</p>
             </div>
             <p className="text-[11px] text-white/50 mt-1 leading-relaxed">
-              Data is realistic demo data. Live database and RBAC wiring are being finalised.
+              Read-only overview, live from the database.
             </p>
           </div>
-          <p className="text-[10px] text-white/30 mt-4 text-center">v0.9.0 · Preview build</p>
+          <p className="text-[10px] text-white/30 mt-4 text-center">v0.9.0 · Live</p>
         </div>
       </aside>
 
@@ -324,9 +324,9 @@ function AdminShell({ children }: { children: ReactNode }) {
               )}
             </div>
 
-            <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-yellow-50 border border-yellow-200 text-yellow-800">
-              <span className="w-1.5 h-1.5 rounded-full bg-warning" />
-              Demo preview
+            <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800">
+              <span className="w-1.5 h-1.5 rounded-full bg-teal" />
+              Live console
             </span>
 
             <div className="relative ml-auto sm:ml-0">

@@ -128,25 +128,79 @@ export const LEGAL_NAV = [
 // ============================================================
 export const BANK_DETAILS = {
   accountHolder: "Debt Review Exit (Pty) Ltd",
-  bankName: "Your Bank Name",
+  bankName: "Capitec",
   accountType: "Business / Cheque",
-  accountNumber: "0000000000",
-  branchCode: "000000",
+  accountNumber: "1465384535",
+  branchCode: "470010",
   referenceHint: "Use your order reference as the payment reference",
+  // Optional: a real Capitec "Please Pay Me" link generated in the Capitec app
+  // (Transact → Pay me → Custom QR → Share). When set, the Capitec button opens
+  // it directly and the amount/reference are pre-filled by Capitec. Leave
+  // blank to fall back to launching the banking app + copyable EFT details.
+  payMeUrl: "",
 };
 
-// Official banking sites/apps. On a phone these typically open the bank's
-// app or its mobile site. They do NOT prefill the payment — the client enters
-// the details above in their own banking app.
+// Launch metadata per bank. `scheme` opens the installed app, `playStore` /
+// `appStore` are the fallback listings used when the app is not installed.
+// `url` is the desktop fallback (official website).
 export const BANKS = [
-  { key: "capitec", label: "Capitec", url: "https://www.capitecbank.co.za/", appUrl: "capitec://" },
-  { key: "fnb", label: "FNB", url: "https://www.fnb.co.za/", appUrl: "fnb://" },
-  { key: "absa", label: "ABSA", url: "https://www.absa.co.za/", appUrl: "absa://" },
-  { key: "standard", label: "Standard Bank", url: "https://www.standardbank.co.za/", appUrl: "standardbank://" },
-  { key: "nedbank", label: "Nedbank", url: "https://www.nedbank.co.za/", appUrl: "nedbank://" },
-  { key: "tyme", label: "TymeBank", url: "https://tymebank.co.za/", appUrl: "tyme://" },
-  { key: "discovery", label: "Discovery Bank", url: "https://www.discovery.bank/", appUrl: "discoverybank://" },
-  { key: "other", label: "Other bank", url: "", appUrl: "" },
+  {
+    key: "capitec",
+    label: "Capitec",
+    url: "https://www.capitecbank.co.za/",
+    scheme: "capitec://",
+    playStore: "https://play.google.com/store/apps/details?id=capitec.acuity.mobile.prod",
+    appStore: "https://apps.apple.com/za/app/capitec-bank/id1217842108",
+  },
+  {
+    key: "fnb",
+    label: "FNB",
+    url: "https://www.fnb.co.za/",
+    scheme: "fnb://",
+    playStore: "https://play.google.com/store/apps/details?id=za.co.fnb.connect.itt",
+    appStore: "https://apps.apple.com/za/app/fnb-banking-app/id304608425",
+  },
+  {
+    key: "absa",
+    label: "ABSA",
+    url: "https://www.absa.co.za/",
+    scheme: "absabankingappurlscheme://",
+    playStore: "https://play.google.com/store/apps/details?id=za.co.absa.absa",
+    appStore: "https://apps.apple.com/za/app/absa-banking-app/id301259483",
+  },
+  {
+    key: "standard",
+    label: "Standard Bank",
+    url: "https://www.standardbank.co.za/",
+    scheme: "standardbank://",
+    playStore: "https://play.google.com/store/apps/details?id=za.co.stdbank",
+    appStore: "https://apps.apple.com/za/app/standard-bank-app/id302402452",
+  },
+  {
+    key: "nedbank",
+    label: "Nedbank",
+    url: "https://www.nedbank.co.za/",
+    scheme: "nedbank://",
+    playStore: "https://play.google.com/store/apps/details?id=za.co.nedbank.mobile",
+    appStore: "https://apps.apple.com/za/app/nedbank-money-app/id304657135",
+  },
+  {
+    key: "tyme",
+    label: "TymeBank",
+    url: "https://tymebank.co.za/",
+    scheme: "tyme://",
+    playStore: "https://play.google.com/store/apps/details?id=za.co.tymebank.app",
+    appStore: "https://apps.apple.com/za/app/tymebank/id1440528973",
+  },
+  {
+    key: "discovery",
+    label: "Discovery Bank",
+    url: "https://www.discovery.bank/",
+    scheme: "discoverybank://",
+    playStore: "https://play.google.com/store/apps/details?id=za.co.discovery.bank",
+    appStore: "https://apps.apple.com/za/app/discovery-bank/id1461600460",
+  },
+  { key: "other", label: "Other bank", url: "", scheme: "", playStore: "", appStore: "" },
 ];
 
 export const COMPLIANCE_DISCLAIMER =

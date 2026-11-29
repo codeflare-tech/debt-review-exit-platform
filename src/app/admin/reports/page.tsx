@@ -1,137 +1,161 @@
 "use client";
 
-import { useToast, Badge, Button, Card, CardContent, Alert } from "@/components/ui";
+import { useState, useEffect, useCallback } from "react";
+import { useToast, Badge, Button, Card, CardContent, Alert, Table, TableHead, TableRow, TableHeader, TableCell } from "@/components/ui";
 
-const MONTHLY = [
-  { month: "Jan", value: 42 },
-  { month: "Feb", value: 55 },
-  { month: "Mar", value: 61 },
-  { month: "Apr", value: 48 },
-  { month: "May", value: 70 },
-  { month: "Jun", value: 66 },
-  { month: "Jul", value: 82 },
-  { month: "Aug", value: 74 },
-  { month: "Sep", value: 91 },
-  { month: "Oct", value: 104 },
-  { month: "Nov", value: 118 },
-];
+interface ReportData {
+  ok: boolean;
+  monthly: { label: string; value: number }[];
+  revenue: { label: string; value: number }[];
+  donut: { label: string; value: number; key: string; color?: string; pct?: number; dash?: string; offset?: number }[];
+  statusCounts: Record<string, number>;
+  totals: { clients: number; cases: number; payments: number };
+  turnover: { category: string; reviewedCount: string; avgDays: string; sla: string }[];
+}
 
-const STATUS_VOLUMES = [
-  { status: "In progress", count: 58, share: "39%", variant: "primary" as const },
-  { status: "Document review", count: 37, share: "25%", variant: "warning" as const },
-  { status: "Awaiting approval", count: 24, share: "16%", variant: "royal" as const },
-  { status: "Completed", count: 21, share: "14%", variant: "success" as const },
-  { status: "On hold", count: 8, share: "6%", variant: "error" as const },
-];
+const STATUS_VARIANT: Record<string, "primary" | "warning" | "royal" | "success" | "error" | "default"> = {
+  awaiting_payment: "warning",
+  awaiting_confirmation: "royal",
+  confirmed: "royal",
+  cancelled: "default",
+  active: "primary",
+  in_progress: "primary",
+  "in progress": "primary",
+  "document review": "warning",
+  "awaiting approval": "royal",
+  completed: "success",
+  "on hold": "error",
+};
 
-const REVENUE = [
-  { pkg: "Standard", cases: 58, disclosed: "R261,000", collected: "R0", note: "Gated" },
-  { pkg: "Comprehensive", cases: 62, disclosed: "R483,600", collected: "R0", note: "Gated" },
-  { pkg: "Premium", cases: 28, disclosed: "R350,000", collected: "R0", note: "Gated" },
-];
-
-const TURNAROUND = [
-  { category: "Identity document", avg: "1.2 days", reviewed: 214, sla: "Within 2 days" },
-  { category: "Proof of address", avg: "1.8 days", reviewed: 168, sla: "Within 2 days" },
-  { category: "Bank statement", avg: "2.4 days", reviewed: 141, sla: "Within 3 days" },
-  { category: "Proof of income", avg: "1.6 days", reviewed: 132, sla: "Within 2 days" },
-];
-
-const DONUT = [
-  { label: "Standard", value: 58, color: "#315FEA" },
-  { label: "Comprehensive", value: 62, color: "#20B99A" },
-  { label: "Premium", value: 28, color: "#101D35" },
-];
+function formatCents(cents: number): string {
+  try {
+    return new Intl.NumberFormat("en-ZA", { style: "currency", currency: "ZAR", maximumFractionDigits: 0 }).format(cents / 100);
+  } catch {
+    return `R${cents}`;
+  }
+}
 
 export default function AdminReportsPage() {
   const { pushToast } = useToast();
-  const max = Math.max(...MONTHLY.map((m) => m.value));
-  const donutTotal = DONUT.reduce((a, d) => a + d.value, 0);
-  const circumference = 2 * Math.PI * 60;
-  let running = 0;
-  const donutSegments = DONUT.map((d) => {
-    const length = (d.value / donutTotal) * circumference;
-    const segment = { ...d, dash: `${length} ${circumference - length}`, offset: -running, pct: Math.round((d.value / donutTotal) * 100) };
-    running += length;
-    return segment;
-  });
+  const [data, setData] = useState<ReportData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/reports", { cache: "no-store" });
+      const json = await res.json();
+      if (res.ok && json.ok && Array.isArray(json.monthly)) {
+        setData(json);
+      } else {
+        setError("Could not load reports.");
+        pushToast({ type: "error", title: "Load failed", description: "Could not fetch reports." });
+      }
+    } catch {
+      setError("Could not load reports from the database.");
+      pushToast({ type: "error", title: "Load failed", description: "Could not fetch reports." });
+    } finally {
+      setLoading(false);
+    }
+  }, [pushToast]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  if (loading) {
+    return (
+      <div className="space-y-6">
+        <div className="flex justify-between items-center">
+          <h1 className="text-2xl font-heading font-bold text-text">Reports</h1>
+          <p className="text-sm text-text-secondary">Loading live data…</p>
+        </div>
+        <Card><CardContent className="p-6 text-text-secondary">Loading reports…</CardContent></Card>
+      </div>
+    );
+  }
+
+  if (error || !data) {
+    return (
+      <div className="space-y-6">
+        <div className="flex justify-between items-center">
+          <h1 className="text-2xl font-heading font-bold text-text">Reports</h1>
+          <p className="text-sm text-text-secondary">{error ?? "Failed to load reports."}</p>
+        </div>
+        <Card><CardContent className="p-6 text-text-secondary">Could not load live reports. Check the network and server.</CardContent></Card>
+      </div>
+    );
+  }
+
+  const statusCounts = data.statusCounts as Record<string, number>;
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-2xl font-heading font-bold text-text">Reports</h1>
-          <p className="text-sm text-text-secondary mt-1">Case, fee and document-turnaround reporting.</p>
+          <p className="text-sm text-text-secondary mt-1">Case, fee and document-turnaround reporting from the live database.</p>
         </div>
-        <Button size="sm" onClick={() => pushToast({ type: "info", title: "Report generation is a demo preview", description: "No file was produced." })}>
-          Generate report
-        </Button>
+        <Button size="sm" onClick={() => pushToast({ type: "info", title: "Reports are live from the database", description: "All figures reflect the current database state." })}>Refresh</Button>
       </div>
-
-      <Alert variant="info" title="Demo preview">
-        All charts and tables are built from realistic sample data. Live reporting against the database is not yet
-        connected, and no amounts shown represent collected payments.
-      </Alert>
 
       <div className="grid lg:grid-cols-3 gap-6">
         <Card className="lg:col-span-2 p-5">
           <div className="flex items-center justify-between mb-6">
             <div>
               <h2 className="text-base font-semibold text-text">Case intake by month</h2>
-              <p className="text-xs text-text-secondary mt-1">New cases opened, rolling 11 months.</p>
+              <p className="text-xs text-text-secondary mt-1">New cases opened, rolling six months.</p>
             </div>
-            <Badge variant="primary" size="sm">2026</Badge>
+            <Badge variant="primary" size="sm">Live</Badge>
           </div>
-          <div className="flex items-end gap-2 sm:gap-3 h-52 border-b border-divider pb-0">
-            {MONTHLY.map((m) => (
-              <div key={m.month} className="flex-1 flex flex-col items-center justify-end gap-2 group">
-                <span className="text-[10px] font-semibold text-text-secondary opacity-0 group-hover:opacity-100 transition-opacity">
-                  {m.value}
-                </span>
+          <div className="flex items-end gap-2 sm:gap-3 h-48 border-b border-divider pb-0">
+            {data.monthly.map((m) => (
+              <div key={m.label} className="flex-1 flex flex-col items-center justify-end gap-2 group">
+                <span className="text-[10px] font-semibold text-text-secondary opacity-0 group-hover:opacity-100 transition-opacity">{m.value}</span>
                 <div
                   className="w-full rounded-t-md bg-royal hover:bg-primary transition-colors"
-                  style={{ height: `${(m.value / max) * 100}%` }}
-                  title={`${m.month}: ${m.value} cases`}
+                  style={{ height: `${data.monthly.length > 0 ? (m.value / Math.max(...data.monthly.map((x) => x.value))) * 100 : 0}%` }}
+                  title={`${m.label}: ${m.value} cases`}
                 />
               </div>
             ))}
           </div>
           <div className="flex gap-2 sm:gap-3 mt-2">
-            {MONTHLY.map((m) => (
-              <span key={m.month} className="flex-1 text-center text-[10px] text-text-secondary">{m.month}</span>
+            {data.monthly.map((m) => (
+              <span key={m.label} className="flex-1 text-center text-[10px] text-text-secondary">{m.label}</span>
             ))}
           </div>
         </Card>
 
         <Card className="p-5">
           <h2 className="text-base font-semibold text-text">Cases by package</h2>
-          <p className="text-xs text-text-secondary mt-1 mb-4">Mix across the three service tiers.</p>
+          <p className="text-xs text-text-secondary mt-1 mb-4">Case distribution across tiers.</p>
           <div className="flex items-center gap-5">
-            <svg viewBox="0 0 160 160" className="w-36 h-36 shrink-0" role="img" aria-label="Donut chart of cases by package">
+            <svg viewBox="0 0 160 160" className="w-32 h-32 shrink-0" role="img" aria-label="Donut chart of cases by package">
               <circle cx="80" cy="80" r="60" fill="none" stroke="var(--color-primary-50)" strokeWidth={18} />
-              {donutSegments.map((s) => (
+              {data.donut.map((s) => (
                 <circle
                   key={s.label}
                   cx="80"
                   cy="80"
                   r="60"
                   fill="none"
-                  stroke={s.color}
+                  stroke={s.color ?? "#315FEA"}
                   strokeWidth={18}
                   strokeDasharray={s.dash}
                   strokeDashoffset={s.offset}
                   transform="rotate(-90 80 80)"
                 />
               ))}
-              <text x="80" y="76" textAnchor="middle" className="fill-text" fontSize="22" fontWeight="700">{donutTotal}</text>
+              <text x="80" y="76" textAnchor="middle" className="fill-text" fontSize="22" fontWeight="700">{data.totals.cases}</text>
               <text x="80" y="94" textAnchor="middle" className="fill-text-secondary" fontSize="10">cases</text>
             </svg>
             <ul className="space-y-3 flex-1">
-              {DONUT.map((d) => (
-                <li key={d.label} className="flex items-center gap-2 text-xs">
-                  <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: d.color }} />
-                  <span className="text-text-secondary flex-1">{d.label}</span>
-                  <span className="font-semibold text-text">{Math.round((d.value / donutTotal) * 100)}%</span>
+              {data.donut.map((d) => (
+                <li key={d.key} className="flex items-center gap-2 text-xs">
+                  <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: d.color ?? "#315FEA" }} />
+                  <span className="text-text-secondary flex-1">{d.label.replace(/_/g, " ")}</span>
+                  <span className="font-semibold text-text">{d.pct ?? Math.round((d.value / Math.max(data.totals.cases, 1)) * 100)}%</span>
                 </li>
               ))}
             </ul>
@@ -142,7 +166,7 @@ export default function AdminReportsPage() {
       <Card className="overflow-hidden">
         <div className="px-5 py-4 border-b border-divider">
           <h2 className="text-base font-semibold text-text">Case volumes by status</h2>
-          <p className="text-xs text-text-secondary mt-1">Current distribution across the active pipeline.</p>
+          <p className="text-xs text-text-secondary mt-1">Current distribution across the live pipeline.</p>
         </div>
         <CardContent className="p-0">
           <div className="overflow-x-auto">
@@ -156,18 +180,20 @@ export default function AdminReportsPage() {
                 </tr>
               </thead>
               <tbody>
-                {STATUS_VOLUMES.map((r) => (
-                  <tr key={r.status} className="border-b border-divider/60 hover:bg-primary-50/30">
-                    <td className="px-4 py-3"><Badge variant={r.variant} size="sm">{r.status}</Badge></td>
-                    <td className="px-4 py-3 text-sm font-semibold text-text">{r.count}</td>
-                    <td className="px-4 py-3 text-xs text-text-secondary">{r.share}</td>
+                {(Object.keys(statusCounts).length > 0 ? Object.entries(statusCounts) : [["—", 0]] as [string, number][]).map(([status, rawCount]) => {
+                  const count = Number(rawCount);
+                  return (
+                  <tr key={status} className="border-b border-divider/60 hover:bg-primary-50/30">
+                    <td className="px-4 py-3"><Badge variant={STATUS_VARIANT[status] ?? "default"} size="sm">{status}</Badge></td>
+                    <td className="px-4 py-3 text-sm font-semibold text-text">{count}</td>
+                    <td className="px-4 py-3 text-xs text-text-secondary">{data.totals.cases > 0 ? `${((count / data.totals.cases) * 100).toFixed(1)}%` : "—"}</td>
                     <td className="px-4 py-3">
                       <div className="w-full max-w-xs h-2 rounded-full bg-primary-50 overflow-hidden">
-                        <div className="h-full rounded-full bg-teal" style={{ width: r.share }} />
+                        <div className="h-full rounded-full bg-teal" style={{ width: `${data.totals.cases > 0 ? (count / data.totals.cases) * 100 : 0}%` }} />
                       </div>
                     </td>
                   </tr>
-                ))}
+                ); })}
               </tbody>
             </table>
           </div>
@@ -177,27 +203,23 @@ export default function AdminReportsPage() {
       <div className="grid lg:grid-cols-2 gap-6">
         <Card className="overflow-hidden">
           <div className="px-5 py-4 border-b border-divider">
-            <h2 className="text-base font-semibold text-text">Revenue by package</h2>
-            <p className="text-xs text-text-secondary mt-1">Disclosed fee values. Collected amounts remain R0 while workflows are gated.</p>
+            <h2 className="text-base font-semibold text-text">Revenue by month</h2>
+            <p className="text-xs text-text-secondary mt-1">Cumulative disclosed fees to date.</p>
           </div>
           <CardContent className="p-0">
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-sm">
                 <thead className="bg-primary-50/50">
                   <tr className="border-b border-divider">
-                    <th className="px-4 py-3 text-left text-xs font-semibold text-text-secondary uppercase tracking-wider">Package</th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold text-text-secondary uppercase tracking-wider">Cases</th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold text-text-secondary uppercase tracking-wider">Disclosed</th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold text-text-secondary uppercase tracking-wider">Collected</th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold text-text-secondary uppercase tracking-wider">Month</th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold text-text-secondary uppercase tracking-wider">Cumulative</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {REVENUE.map((r) => (
-                    <tr key={r.pkg} className="border-b border-divider/60 hover:bg-primary-50/30">
-                      <td className="px-4 py-3 text-sm font-medium text-text">{r.pkg}</td>
-                      <td className="px-4 py-3 text-xs text-text-secondary">{r.cases}</td>
-                      <td className="px-4 py-3 text-xs font-semibold text-text">{r.disclosed}</td>
-                      <td className="px-4 py-3"><Badge variant="default" size="sm">{r.collected} · {r.note}</Badge></td>
+                  {data.revenue.map((r) => (
+                    <tr key={r.label} className="border-b border-divider/60 hover:bg-primary-50/30">
+                      <td className="px-4 py-3 text-sm font-medium text-text">{r.label}</td>
+                      <td className="px-4 py-3 text-xs font-semibold text-text">{formatCents(r.value)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -209,7 +231,7 @@ export default function AdminReportsPage() {
         <Card className="overflow-hidden">
           <div className="px-5 py-4 border-b border-divider">
             <h2 className="text-base font-semibold text-text">Document turnaround</h2>
-            <p className="text-xs text-text-secondary mt-1">Average review time by document category.</p>
+            <p className="text-xs text-text-secondary mt-1">Average review time by category.</p>
           </div>
           <CardContent className="p-0">
             <div className="overflow-x-auto">
@@ -223,14 +245,16 @@ export default function AdminReportsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {TURNAROUND.map((r) => (
+                  {data.turnover?.map((r) => (
                     <tr key={r.category} className="border-b border-divider/60 hover:bg-primary-50/30">
                       <td className="px-4 py-3 text-sm font-medium text-text">{r.category}</td>
-                      <td className="px-4 py-3 text-xs font-semibold text-text">{r.avg}</td>
-                      <td className="px-4 py-3 text-xs text-text-secondary">{r.reviewed}</td>
+                      <td className="px-4 py-3 text-xs font-semibold text-text">{r.avgDays} days</td>
+                      <td className="px-4 py-3 text-xs text-text-secondary">{r.reviewedCount}</td>
                       <td className="px-4 py-3 text-xs text-teal">{r.sla}</td>
                     </tr>
-                  ))}
+                  )) || (
+                    <tr><td colSpan={4} className="px-4 py-3 text-sm text-text-secondary">No turnaround data</td></tr>
+                  )}
                 </tbody>
               </table>
             </div>
