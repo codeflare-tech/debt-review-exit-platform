@@ -1,24 +1,43 @@
+# ============================================================
+# Render Blueprint — Debt Review Exit Platform
+#
+# Full-stack on Render:
+#   1. managed PostgreSQL database (the backend DB)
+#   2. Docker web service running the Next.js app (pages + /api)
+#
+# Free-tier behaviour (2026):
+#   - Web services sleep after 15 minutes of inactivity
+#   - Postgres is 256 MB, 1 GB storage, expires after 30 days
+#
+# Both can be upgraded to `starter` ($7/mo web + $6/mo Postgres)
+# for always-on, persistent hosting.
+# ============================================================
+
+databases:
+  - name: debt-review-exit-platform-db
+    engine: postgres
+    plan: free
+    user: debtuser
+    databaseName: debtreview
+
 services:
   - type: web
     name: debt-review-exit-platform
     runtime: docker
-    plan: starter
+    plan: free
     env: docker
     buildCommand: npm ci && npm run build
-    startCommand: npm run start
+    startCommand: sh /app/start-prod.sh
     envVars:
       - key: DATABASE_URL
-        sync: false
-        # REPLACE WITH YOUR POSTGRESQL CONNECTION STRING
-        # Example: postgresql://user:pass@host:5432/dbname
-        value: __POSTGRESQL_CONNECTION_STRING__
+        fromDatabase:
+          name: debt-review-exit-platform-db
+          property: connectionString
       - key: SESSION_SECRET
         sync: false
-        # Generate with: openssl rand -hex 32
         value: __SESSION_SECRET__
       - key: CSRF_SECRET
         sync: false
-        # Generate with: openssl rand -hex 16
         value: __CSRF_SECRET__
       - key: APP_ORIGIN
         sync: false
