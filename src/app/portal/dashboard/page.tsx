@@ -54,7 +54,7 @@ export default async function DashboardPage() {
     : null;
 
   const fullName: string = user?.fullName?.trim() || user?.email?.split("@")[0]?.replace(/[._-]/g, " ") || "";
-  const displayName = fullName ? fullName.split(" ").map((w) => w.charAt(0).toUpperCase()).join(" ") : "Client";
+  const displayName = fullName ? fullName.trim().replace(/^ +| +$/g, "") : "Client";
 
   const submittedDays = application?.submittedAt ? Math.max(0, Math.floor((Date.now() - new Date(application.submittedAt).getTime()) / 86400000)) : null;
   const targetDuration = packageItem?.targetServiceWeeks ?? null;
