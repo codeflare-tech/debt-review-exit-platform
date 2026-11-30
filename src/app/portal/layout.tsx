@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useState, useEffect, type ReactNode } from "react";
 import { Modal, ToastProvider } from "@/components/ui";
 import { BUSINESS } from "@/lib/site-config";
 
@@ -71,7 +71,7 @@ function BrandMark() {
   );
 }
 
-function Sidebar({ pathname, onNavigate }: { pathname: string; onNavigate: () => void }) {
+function Sidebar({ pathname, onNavigate, user }: { pathname: string; onNavigate: () => void; user: { fullName?: string; role?: string } | null }) {
   return (
     <div className="flex flex-col h-full bg-primary text-white">
       <div className="flex items-center gap-3 px-6 py-6 border-b border-white/10">
@@ -116,7 +116,7 @@ function Sidebar({ pathname, onNavigate }: { pathname: string; onNavigate: () =>
         </div>
         <div className="flex items-start gap-2 text-[10px] text-white/40 leading-relaxed">
           <svg className="w-3.5 h-3.5 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" strokeLinecap="round" /></svg>
-          <span>Demo preview only. Live authentication and data persistence are not connected yet.</span>
+          <span>Connected to the live PostgreSQL backend · authenticated as {user?.fullName ?? "Client"} · {user?.role === "admin" ? "Administrator" : user?.role === "client" ? "Client" : user?.role ?? ""}</span>
         </div>
       </div>
     </div>
@@ -128,10 +128,42 @@ export default function PortalLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
+  const [user, setUser] = useState<{ fullName?: string; role?: string } | null>(null);
+  const [loading, setLoading] = useState(true);
 
   const isAuthPage = pathname === "/login" || pathname === "/register";
   const meta = PAGE_META[pathname] ?? { title: "Client Portal", subtitle: "Welcome back" };
+  const displayName = user?.fullName ?? (user ? "Client" : "");
+  const displayRole = user?.role ?? "";
 
+  // Keep the portal shell anchored to the live session. Unauthenticated
+  // visitors are routed to the sign-in page; authenticated users see their own
+  // record instead of a hardcoded demo account.
+  useEffect(() => {
+    let cancelled = false;
+    async function loadSession() {
+      try {
+        const res = await fetch("/api/auth/session", { headers: { "Accept": "application/json" } });
+        const data = await res.json();
+        if (!cancelled) setUser(data?.authenticated ? (data.user as { fullName?: string; role?: string } | null) : null);
+      } catch {
+        if (!cancelled) setUser(null);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    loadSession();
+    const id = window.setInterval(() => { void loadSession(); }, 30_000);
+    return () => { cancelled = true; window.clearInterval(id); };
+  }, []);
+
+  useEffect(() => {
+    if (!loading && !user && !isAuthPage) {
+      router.replace("/login");
+    }
+  }, [loading, user, pathname, router, isAuthPage]);
+
+  const initials = user ? (displayName || "Client").split(" ").map((w) => w[0]).join("").slice(0, 2) : "TM";
   if (isAuthPage) {
     return (
       <ToastProvider>
@@ -159,7 +191,7 @@ export default function PortalLayout({ children }: { children: ReactNode }) {
             mobileOpen ? "translate-x-0" : "-translate-x-full"
           }`}
         >
-          <Sidebar pathname={pathname} onNavigate={() => setMobileOpen(false)} />
+          <Sidebar pathname={pathname} onNavigate={() => setMobileOpen(false)} user={user} />
         </aside>
 
         {/* Main column */}
@@ -181,7 +213,7 @@ export default function PortalLayout({ children }: { children: ReactNode }) {
                 <div className="flex items-center gap-2">
                   <h1 className="font-heading font-bold text-lg text-primary truncate">{meta.title}</h1>
                   <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-teal bg-teal-50 border border-teal/20 rounded-full px-2 py-0.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-teal" /> Demo preview
+                    <span className="w-1.5 h-1.5 rounded-full bg-teal" /> Live
                   </span>
                 </div>
                 <p className="text-xs text-text-secondary truncate">{meta.subtitle}</p>
@@ -189,11 +221,11 @@ export default function PortalLayout({ children }: { children: ReactNode }) {
 
               <div className="flex items-center gap-3 sm:gap-4">
                 <div className="hidden sm:block text-right leading-tight">
-                  <p className="text-xs font-semibold text-text">Thandi Mokoena</p>
-                  <p className="text-[11px] text-text-secondary">Client</p>
+                  <p className="text-xs font-semibold text-text">{displayName}</p>
+                  <p className="text-[11px] text-text-secondary">{displayRole === "admin" ? "Administrator" : displayRole === "client" ? "Client" : displayRole}</p>
                 </div>
-                <div className="w-9 h-9 rounded-full bg-royal-50 border border-royal/20 flex items-center justify-center text-royal text-xs font-bold shrink-0" aria-label="Demo user: Thandi Mokoena">
-                  TM
+                <div className="w-9 h-9 rounded-full bg-royal-50 border border-royal/20 flex items-center justify-center text-royal text-xs font-bold shrink-0" aria-label={`Signed in as ${displayName}`}>
+                  {initials}
                 </div>
                 <button
                   type="button"
