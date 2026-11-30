@@ -38,3 +38,14 @@ services:
         value: /tmp/uploads
       - key: UPLOAD_MAX_BYTES
         value: "26214400"
+      # --- Ozow (online bank payment). Leave unset to keep manual EFT only.
+      - key: OZOW_API_KEY
+        sync: false
+      - key: OZOW_PRIVATE_KEY
+        sync: false
+      - key: OZOW_SITE_CODE
+        sync: false
+      - key: OZOW_IS_TEST
+        value: "true"
+      - key: OZOW_API_BASE
+        value: ""

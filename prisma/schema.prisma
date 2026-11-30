@@ -560,8 +560,29 @@ model PurchaseOrder {
   confirmedAt   DateTime?
   confirmedBy   String?
 
+  // --- Verified payment state (added by prisma/migrations/20261129220000_verified_payment_state) ---
+  paymentStatus      String    @default("PENDING")
+  paymentProvider    String?
+  paymentReference   String?   @unique
+  providerPaymentId  String?
+  paymentAmountCents Int?
+  paidAt             DateTime?
+  paymentUpdatedAt   DateTime?
+
   @@index([customerEmail])
   @@index([status])
+}
+
+model PaymentNotification {
+  id           String   @id
+  reference    String
+  providerId   String
+  status       String
+  amountCents  Int?
+  rawHash      String?
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@unique([providerId, status])
 }
 
 model Payment {

@@ -360,6 +360,10 @@ export type OrderView = {
   customerPhone: string | null;
   bankKey: string | null;
   status: string;
+  paymentStatus: string;
+  paymentProvider: string | null;
+  paymentReference: string | null;
+  paymentAmountCents: number | null;
   proofName: string | null;
   notes: string | null;
   createdAt: string;
@@ -371,6 +375,7 @@ function toOrderView(o: {
   id: string; reference: string; packageSlug: string; packageName: string;
   amountCents: number; currency: string; customerName: string; customerEmail: string;
   customerPhone: string | null; bankKey: string | null; status: string;
+  paymentStatus: string; paymentProvider: string | null; paymentReference: string | null; paymentAmountCents: number | null;
   proofName: string | null; notes: string | null; createdAt: Date; updatedAt: Date;
   confirmedAt: Date | null;
 }): OrderView {
@@ -378,7 +383,9 @@ function toOrderView(o: {
     id: o.id, reference: o.reference, packageSlug: o.packageSlug, packageName: o.packageName,
     amountCents: o.amountCents, currency: o.currency, customerName: o.customerName,
     customerEmail: o.customerEmail, customerPhone: o.customerPhone, bankKey: o.bankKey,
-    status: o.status, proofName: o.proofName, notes: o.notes,
+    status: o.status, paymentStatus: o.paymentStatus, paymentProvider: o.paymentProvider,
+    paymentReference: o.paymentReference, paymentAmountCents: o.paymentAmountCents,
+    proofName: o.proofName, notes: o.notes,
     createdAt: o.createdAt.toISOString(), updatedAt: o.updatedAt.toISOString(),
     confirmedAt: o.confirmedAt ? o.confirmedAt.toISOString() : null,
   };
@@ -430,6 +437,99 @@ export async function cancelOrder(reference: string) {
     where: { reference }, data: { status: "cancelled" },
   });
   return toOrderView(o);
+}
+
+// ---- Verified payments ---------------------------------------------------
+// All writes here are CONDITIONAL: a late or duplicate notification can never
+// move a terminal state backwards (PAID must stay PAID).
+
+export async function markPaymentInitiated(input: {
+  reference: string;
+  paymentReference: string;
+  amountCents: number;
+}) {
+  // Re-read the price inside the write; never trust a passed amount without
+  // checking it against the stored order total.
+  const current = await prismaClient.purchaseOrder.findUnique({
+    where: { reference: input.reference },
+    select: { amountCents: true, paymentStatus: true },
+  });
+  if (!current) throw new Error("order not found");
+  if (current.paymentStatus === "PAID") return { alreadyPaid: true as const };
+  if (current.amountCents !== input.amountCents) throw new Error("amount mismatch");
+
+  await prismaClient.purchaseOrder.update({
+    where: { reference: input.reference },
+    data: {
+      paymentStatus: "INITIATED",
+      paymentProvider: "ozow",
+      paymentReference: input.paymentReference,
+      paymentAmountCents: input.amountCents,
+      paymentUpdatedAt: new Date(),
+    },
+  });
+  return { alreadyPaid: false as const };
+}
+
+export async function findOrderByPaymentReference(paymentReference: string) {
+  const o = await prismaClient.purchaseOrder.findUnique({ where: { paymentReference } });
+  return o ? toOrderView(o) : null;
+}
+
+/**
+ * Record a provider notification exactly once. Returns false if this exact
+ * (providerId, status) was already processed — the idempotency guard against
+ * Ozow replaying a notification.
+ */
+export async function claimPaymentNotification(input: {
+  providerId: string;
+  reference: string;
+  status: string;
+  amountCents: number | null;
+  rawHash: string | null;
+}): Promise<boolean> {
+  try {
+    await prismaClient.paymentNotification.create({
+      data: {
+        id: crypto.randomUUID(),
+        providerId: input.providerId,
+        reference: input.reference,
+        status: input.status,
+        amountCents: input.amountCents,
+        rawHash: input.rawHash,
+      },
+    });
+    return true;
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      return false; // duplicate delivery
+    }
+    throw err;
+  }
+}
+
+/** Apply a verified provider outcome without ever downgrading a terminal state. */
+export async function applyVerifiedPayment(input: {
+  reference: string;
+  status: "PAID" | "FAILED" | "CANCELLED" | "PROCESSING";
+  providerPaymentId: string;
+  amountCents: number | null;
+}) {
+  const TERMINAL = ["PAID", "FAILED", "CANCELLED", "EXPIRED"];
+  const result = await prismaClient.purchaseOrder.updateMany({
+    where: {
+      reference: input.reference,
+      paymentStatus: { notIn: TERMINAL },
+      ...(input.amountCents !== null ? { amountCents: input.amountCents } : {}),
+    },
+    data: {
+      paymentStatus: input.status,
+      providerPaymentId: input.providerPaymentId,
+      paymentUpdatedAt: new Date(),
+      ...(input.status === "PAID" ? { paidAt: new Date(), status: "confirmed" } : {}),
+    },
+  });
+  return result.count > 0;
 }
 
 // ---- Sessions (prisma-native) ----
