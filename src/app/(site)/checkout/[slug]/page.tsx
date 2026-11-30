@@ -38,16 +38,24 @@ export default async function CheckoutPage({
     } catch {
       order = null;
     }
-    if (!order) {
-      order = {
-        id: "", reference, packageSlug: pkg.slug, packageName: pkg.name,
-        amountCents: Math.round(pkg.price * 100), currency: "ZAR",
-        customerName: "", customerEmail: email, customerPhone: null, bankKey: null,
-        status: "awaiting_payment", paymentStatus: "PENDING", paymentProvider: null,
-        paymentReference: null, paymentAmountCents: null,
-        proofName: null, notes: null,
-        createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), confirmedAt: null,
-      };
+  }
+  if (!order) {
+    // Display-only order (local preview without Postgres, or the user landing
+    // directly on the pay step, ?step=pay, without a reference yet). The pay
+    // step's always-visible Pay button renders as long as order is truthy.
+    order = {
+      id: "", reference, packageSlug: pkg.slug, packageName: pkg.name,
+      amountCents: Math.round(pkg.price * 100), currency: "ZAR",
+      customerName: "", customerEmail: email, customerPhone: null, bankKey: null,
+      status: "awaiting_payment", paymentStatus: "PENDING", paymentProvider: null,
+      paymentReference: null, paymentAmountCents: null,
+      proofName: null, notes: null,
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), confirmedAt: null,
+    };
+    if (!reference) {
+      // No reference yet — use a deterministic placeholder so the pay step
+      // always shows an order reference (and the copied details are never blank).
+      order.reference = `PAY-PENDING-${pkg.code}-${Math.floor(Math.random() * 10000).toString().padStart(4, "0")}`;
     }
   }
 
