@@ -88,7 +88,6 @@ export default function CheckoutForm({ pkg, order, step, email, paymentsEnabled 
           text:
             "We're currently processing online payments due to system traffic. To keep your order moving, pay directly by bank transfer below — we'll confirm your receipt the moment the funds land on our account.",
         });
-        setPayDone(true);
         setBusy(false);
         return;
       }
