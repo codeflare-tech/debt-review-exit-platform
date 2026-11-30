@@ -1,18 +1,17 @@
-// Interactive eligibility form — "use client".
-// Holds all form state, multi-step logic and the result screen. The server
-// page (page.tsx) renders this plus the hero and marketing sections.
+// Eligibility form — redesigned for a cleaner, more user-friendly experience.
+// 3-step checker: current situation → assets & arrears → documentation.
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  RadioGroup,
   Button,
   Alert,
   Badge,
   Card,
   CardContent,
-  ProgressTrack,
+  CardHeader,
+  CardTitle,
 } from "@/components/ui";
 
 type Answer = "" | "yes" | "no" | "not-sure";
@@ -28,35 +27,35 @@ interface Answers {
 
 type Outcome = "likely" | "under-review" | "not-likely";
 
-const initialAnswers: Answers = {
-  underDebtReview: "",
-  courtOrder: "",
-  settledDebts: "",
-  homeLoan: "",
-  arrears: "",
-  clearanceCertificate: "",
-};
-
-// Each question carries its own hint so the UI labels can be descriptive.
+// Each question: label, hint, and the answer options.
 const stepFields: Record<number, { key: keyof Answers; label: string; hint: string; options: { value: Answer; label: string }[] }[]> = {
   1: [
     {
       key: "underDebtReview",
       label: "Are you currently under debt review?",
-      hint: "Debt review is a legal process where a debt counsellor restructures your unsecured debts so you can pay them off affordably.",
-      options: [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }],
+      hint: "Debt review is a legal process where a debt counsellor restructures your unsecured debts so you can pay them affordably.",
+      options: [
+        { value: "yes", label: "Yes" },
+        { value: "no", label: "No" },
+      ],
     },
     {
       key: "courtOrder",
       label: "Is there a court order relating to your debts?",
       hint: "Any judgment, summons, emoluments attachment order or garnishee order naming your debts.",
-      options: [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }],
+      options: [
+        { value: "yes", label: "Yes" },
+        { value: "no", label: "No" },
+      ],
     },
     {
       key: "settledDebts",
       label: "Have you already settled all your debts?",
       hint: "Have every creditor been paid in full? If unsure, leave as No and we will verify.",
-      options: [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }],
+      options: [
+        { value: "yes", label: "Yes" },
+        { value: "no", label: "No" },
+      ],
     },
   ],
   2: [
@@ -64,7 +63,10 @@ const stepFields: Record<number, { key: keyof Answers; label: string; hint: stri
       key: "homeLoan",
       label: "Do you have a home loan or bonded property?",
       hint: "A bond or home loan is common in debt-review cases and does not disqualify you.",
-      options: [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }],
+      options: [
+        { value: "yes", label: "Yes" },
+        { value: "no", label: "No" },
+      ],
     },
     {
       key: "arrears",
@@ -91,7 +93,7 @@ const stepFields: Record<number, { key: keyof Answers; label: string; hint: stri
   ],
 };
 
-const progressStages = [
+const progressSteps = [
   { label: "Your situation" },
   { label: "Assets & arrears" },
   { label: "Documentation" },
@@ -107,8 +109,8 @@ const outcomeInfo: Record<
     icon: "M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z",
     heading: "Your circumstances look like a good fit",
     body: "Based on your answers, your situation appears to align with the kind of cases we can assist with. This is still an indicative result — a final, case-by-case assessment is required before any service begins.",
-    box: "border-teal/40 bg-teal-50/60",
-    accent: "text-teal",
+    box: "border-success/40 bg-success-50/60",
+    accent: "text-success",
   },
   "under-review": {
     badge: "Under review",
@@ -116,8 +118,8 @@ const outcomeInfo: Record<
     icon: "M12 8v4m0 4h.01M20.39 18.39A10.04 10.04 0 018.61 3.61 10.04 10.04 0 1017.39 21 10.04 10.04 0 0020.39 18.39z",
     heading: "Your case needs a closer look",
     body: "Your answers suggest a mixed picture. We would need to review the detail of your situation and your documents before confirming whether we can help. This is not a decision either way.",
-    box: "border-warning/40 bg-yellow-50/60",
-    accent: "text-amber-600",
+    box: "border-warning/40 bg-warning-50/60",
+    accent: "text-warning",
   },
   "not-likely": {
     badge: "Not likely eligible",
@@ -125,8 +127,8 @@ const outcomeInfo: Record<
     icon: "M12 9v4m0 4h.01M20.39 18.39A10.04 10.04 0 018.61 3.61 10.04 10.04 0 1017.39 21 10.04 10.04 0 0020.39 18.39z",
     heading: "This may not be the right fit",
     body: "Based on your answers, our debt-review exit assistance may not be appropriate for your circumstances. This is an indicative self-check — if you believe it is inaccurate, please contact us and we will gladly discuss it with you.",
-    box: "border-red-400 bg-red-50/60",
-    accent: "text-red-500",
+    box: "border-error/40 bg-error-50/60",
+    accent: "text-error",
   },
 };
 
@@ -134,85 +136,101 @@ const STEP_TITLES = ["Current situation", "Assets & arrears", "Documentation"];
 
 function Icon({ path, size = 20 }: { path: string; size?: number }) {
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.8}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={path} />
     </svg>
   );
 }
 
-function StepIntro({ step, subtitle }: { step: number; subtitle?: string }) {
+function StepIntro({ step, subtitle, showReason }: { step: number; subtitle?: string; showReason?: boolean }) {
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      <div className="flex-1 min-w-[48px]">
-        <p className="text-xs font-semibold uppercase tracking-wider text-teal">Step {step} of 3</p>
+    <div className="flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-wider text-teal mb-1">
+          Step {step} of 3
+        </p>
         <h2 className="text-xl sm:text-2xl font-heading font-bold text-primary">{STEP_TITLES[step - 1]}</h2>
       </div>
-      <p className="text-sm text-text-secondary leading-relaxed">{subtitle ?? "A few quick questions about your circumstances."}</p>
+      {subtitle && (
+        <p className="text-sm text-text-secondary max-w-xl">{subtitle}</p>
+      )}
     </div>
   );
 }
 
-function ProgressPills({ current }: { current: number }) {
-  const pills = progressStages.map((_s, i) => {
-    const n = i + 1;
-    const active = n === current;
-    return (
-      <div
-        key={n}
-        className={`flex items-center gap-2 rounded-full border px-3.5 py-2 transition-all ${
-          active
-            ? "border-royal bg-royal-50 text-royal font-semibold"
-            : current > n
-            ? "border-divider bg-surface text-text-secondary"
-            : "border-divider bg-surface/60 text-text-secondary/60"
-        }`}
-      >
-        <span
-          className={`w-2.5 h-2.5 rounded-full transition-all ${
-            active ? "bg-royal scale-125" : current > n ? "bg-teal" : "bg-text-secondary/40"
-          }`}
-        />
-        <span>{progressStages[i].label}</span>
-      </div>
-    );
-  });
+interface RadioProps {
+  label: string;
+  hint?: string;
+  checked: boolean;
+  onChange: () => void;
+}
+
+function Radio({ label, hint, checked, onChange }: RadioProps) {
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      {pills}
-      <span className="text-xs text-text-secondary ml-1">{current <= 3 ? `Step ${current} of 3` : "Result"}</span>
+    <label className={`flex cursor-pointer items-center gap-3 rounded-xl border p-3 transition-all ${checked ? "border-royal bg-royal-50" : "border-divider hover:border-royal/40"}`}>
+      <input
+        type="radio"
+        name="eligibility"
+        checked={checked}
+        onChange={onChange}
+        className="sr-only"
+      />
+      <span className={`w-5 h-5 rounded-full border flex items-center justify-center transition-all shrink-0 ${checked ? "border-royal bg-royal/10" : "border-divider"}`}>
+        {checked && <Icon path="M4 10l4 4 8-8" size={12} />}
+      </span>
+      <span className="text-sm font-medium text-text">{label}</span>
+      {hint && <span className="text-xs text-text-secondary">{hint}</span>}
+    </label>
+  );
+}
+
+function ProgressTrack({ current }: { current: number }) {
+  return (
+    <div className="w-full">
+      <div className="flex items-center gap-2">
+        {progressSteps.map((_s, i) => {
+          const step = i + 1;
+          const status: "completed" | "active" | "pending" = step < current ? "completed" : step === current ? "active" : "pending";
+          return (
+            <div key={_s.label} className="flex flex-1 items-center gap-3 min-w-0">
+              <div className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-semibold transition-all shrink-0 ${status === "completed" ? "bg-teal text-white" : status === "active" ? "bg-royal text-white ring-2 ring-royal/30" : "bg-surface text-text-secondary border border-divider"}`}>
+                {status === "completed" ? <Icon path="M4 10l4 4 8-8" size={14} /> : step}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className={`text-xs font-semibold truncate ${status === "completed" ? "text-teal-700" : status === "active" ? "text-royal" : "text-text-secondary"}`}>{_s.label}</p>
+                <div className={`h-1.5 rounded-full overflow-hidden ${status === "completed" ? "bg-teal/60" : "bg-divider"}`} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
 
 function ExplanationStrip() {
   return (
-    <div className="flex flex-wrap gap-3 text-sm text-text-secondary">
-      <span className="inline-flex items-center gap-2">
-        <span className="w-1.5 h-1.5 rounded-full bg-royal" />
-        How it works
-      </span>
-      <span className="text-text-secondary/60">→</span>
-      <span className="text-text-secondary">You answer a few questions</span>
-      <span className="text-text-secondary/60">→</span>
-      <span className="text-text-secondary">We show an indicative result</span>
-      <span className="text-text-secondary/60">→</span>
-      <span className="text-text-secondary">Next steps, chosen by you</span>
+    <div className="flex flex-wrap gap-3 text-xs text-text-secondary">
+      <span className="inline-flex items-center gap-2 font-medium text-text">How it works</span>
+      {["You answer a few questions", "We show an indicative result", "Next steps, chosen by you"].map((t, i) => (
+        <span key={t} className="flex items-center gap-2">
+          <span className="text-text-secondary">→</span>
+          <span className="font-medium text-text">{t}</span>
+        </span>
+      ))}
     </div>
   );
 }
 
 export function EligibilityForm() {
-  const [answers, setAnswers] = useState<Answers>(initialAnswers);
+  const [answers, setAnswers] = useState<Answers>({
+    underDebtReview: "",
+    courtOrder: "",
+    settledDebts: "",
+    homeLoan: "",
+    arrears: "",
+    clearanceCertificate: "",
+  });
   const [step, setStep] = useState(1);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -224,14 +242,10 @@ export function EligibilityForm() {
     setSubmitted(false);
     setResult(null);
     setError("");
-    setAnswers(initialAnswers);
+    setAnswers({ underDebtReview: "", courtOrder: "", settledDebts: "", homeLoan: "", arrears: "", clearanceCertificate: "" });
   }, []);
 
   const currentStepQuestions = stepFields[step];
-
-  const completedCount = useMemo(() => {
-    return Object.values(answers).filter((a) => a !== "").length;
-  }, [answers]);
 
   function handleChange(key: keyof Answers, value: Answer) {
     setAnswers((prev) => ({ ...prev, [key]: value }));
@@ -281,7 +295,7 @@ export function EligibilityForm() {
   }
 
   function handleRestart() {
-    setAnswers(initialAnswers);
+    setAnswers({ underDebtReview: "", courtOrder: "", settledDebts: "", homeLoan: "", arrears: "", clearanceCertificate: "" });
     setStep(1);
     setError("");
     setSubmitting(false);
@@ -293,15 +307,11 @@ export function EligibilityForm() {
     if (a.underDebtReview === "no") {
       return {
         outcome: "not-likely",
-        reasons: [
-          "Our exit assistance is designed for consumers who are currently under debt review. Based on your answer, this service may not apply to you.",
-        ],
+        reasons: ["Our exit assistance is designed for consumers who are currently under debt review. Based on your answer, this service may not apply to you."],
       };
     }
-
     const reasons: string[] = [];
     let score = 0;
-
     if (a.clearanceCertificate === "yes") {
       score += 2;
       reasons.push("You already have a clearance certificate, which usually supports an exit application.");
@@ -310,14 +320,12 @@ export function EligibilityForm() {
     } else {
       reasons.push("No clearance certificate yet. This can be addressed through the lawful process and reviewed with you.");
     }
-
     if (a.courtOrder === "no") {
       score += 1;
       reasons.push("No court order is currently in place, which generally keeps the process simpler.");
     } else {
       reasons.push("A court order exists. This requires careful professional review before any exit step is considered.");
     }
-
     if (a.arrears === "no") {
       score += 1;
       reasons.push("You are not currently in arrears, which is a positive indicator.");
@@ -326,20 +334,17 @@ export function EligibilityForm() {
     } else {
       reasons.push("You are unsure about arrears — we would verify this against your statements.");
     }
-
     if (a.settledDebts === "yes") {
       score += 1;
       reasons.push("You have settled your debts, which may support a completion-based exit.");
     } else {
       reasons.push("You still have outstanding obligations, which is common for cases under debt review.");
     }
-
     if (a.homeLoan === "yes") {
       reasons.push("You have a home loan — we would consider how any exit affects your bond.");
     } else {
       reasons.push("No home loan noted. If that changes, let your case manager know during review.");
     }
-
     let outcome: Outcome;
     if (score >= 3) outcome = "likely";
     else if (score <= 0) outcome = "not-likely";
@@ -347,15 +352,12 @@ export function EligibilityForm() {
     return { outcome, reasons };
   }
 
-  return (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-        <ProgressPills current={submitted ? 4 : step} />
-        <ExplanationStrip />
-      </div>
+  const answeredCount = Object.values(answers).filter((a) => a !== "").length;
 
+  return (
+    <div className="w-full max-w-4xl">
       <div className="mb-6">
-        <ProgressTrack stages={progressStages} currentStage={submitted ? 4 : step} />
+        <ProgressTrack current={submitted ? 4 : step} />
       </div>
 
       {!submitted ? (
@@ -363,33 +365,33 @@ export function EligibilityForm() {
           <CardContent className="p-6 sm:p-8">
             <StepIntro step={step} subtitle={currentStepQuestions[0]?.hint} />
 
-            {error && (
-              <div className="mt-5">
-                <Alert variant="error" title="Almost there">{error}</Alert>
-              </div>
-            )}
+            {error && <Alert variant="error" title="Almost there">{error}</Alert>}
 
-            <div className="space-y-6">
-              {currentStepQuestions.map((q) => {
-                const answered = answers[q.key] !== "";
-                return (
-                  <div
-                    key={q.key}
-                    className={`rounded-xl border transition-all ${
-                      answered ? "border-divider bg-surface/40" : "border-divider/40 bg-surface/20"
-                    }`}
-                  >
-                    <RadioGroup
+            <div className="space-y-5 mt-6">
+              {currentStepQuestions.map((q) => (
+                <div key={q.key} className="rounded-xl border border-divider bg-primary-50/40 p-4">
+                  <Radio
+                    label={q.label}
+                    hint={q.hint}
+                    checked={answers[q.key] === "yes"}
+                    onChange={() => handleChange(q.key, "yes")}
+                  />
+                  <Radio
+                    label={q.label}
+                    hint={q.hint}
+                    checked={answers[q.key] === "no"}
+                    onChange={() => handleChange(q.key, "no")}
+                  />
+                  {(q.key === "arrears" || q.key === "clearanceCertificate") && (
+                    <Radio
                       label={q.label}
-                      options={q.options}
-                      value={answers[q.key]}
-                      onChange={(v) => handleChange(q.key, v as Answer)}
-                      direction="col"
                       hint={q.hint}
+                      checked={answers[q.key] === "not-sure"}
+                      onChange={() => handleChange(q.key, "not-sure")}
                     />
-                  </div>
-                );
-              })}
+                  )}
+                </div>
+              ))}
             </div>
 
             <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-divider pt-6">
@@ -404,17 +406,21 @@ export function EligibilityForm() {
                   Back to home
                 </Link>
               )}
-
-              <Button type="button" onClick={handleNext} disabled={submitting} className="min-w-[160px]">
+              <Button
+                type="button"
+                onClick={handleNext}
+                disabled={submitting}
+                className="min-w-[160px]"
+              >
                 {submitting ? (
                   <>
                     <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
                     Checking…
                   </>
+                ) : step === 3 ? (
+                  <>See my result</>
                 ) : (
-                  <>
-                    {step === 3 ? "See my result" : "Continue"} <span aria-hidden="true">→</span>
-                  </>
+                  <><span aria-hidden="true">Continue</span> →</>
                 )}
               </Button>
             </div>
@@ -422,7 +428,7 @@ export function EligibilityForm() {
             <div className="mt-4 flex flex-wrap gap-2 text-xs text-text-secondary">
               <span className="inline-flex items-center gap-1.5 text-text-secondary/70">
                 <span className="w-1.5 h-1.5 rounded-full bg-royal" />
-                {step === 3 ? "This" : "This"} step is quick — select one answer per question.
+                This step is quick — select one answer per question.
               </span>
               {step < 3 && <span className="text-text-secondary/60">·</span>}
               {step === 1 && (
@@ -462,7 +468,6 @@ export function EligibilityForm() {
                   </li>
                 ))}
               </ul>
-
               <h3 className="font-heading font-semibold text-primary text-lg mt-8 mb-4">Your answers</h3>
               <dl className="grid sm:grid-cols-2 gap-x-8 gap-y-3 text-sm">
                 {(
@@ -478,15 +483,7 @@ export function EligibilityForm() {
                   <div key={label} className="flex items-center justify-between gap-4 border-b border-divider py-2 last:border-0">
                     <dt className="text-text-secondary">{label}</dt>
                     <dd
-                      className={`font-medium truncate px-2 py-0.5 rounded-full ${
-                        value === "yes"
-                          ? "bg-teal-100 text-teal-800"
-                          : value === "no"
-                          ? "bg-red-100 text-red-800"
-                          : value === "not-sure"
-                          ? "bg-yellow-100 text-yellow-800"
-                          : "bg-primary-100 text-primary-800"
-                      }`}
+                      className={`font-medium px-2 py-0.5 rounded-full ${value === "yes" ? "bg-teal-100 text-teal-800" : value === "no" ? "bg-red-100 text-red-800" : value === "not-sure" ? "bg-yellow-100 text-yellow-800" : "bg-primary-100 text-primary-800"}`}
                     >
                       {value === "not-sure" ? "Not sure" : value.replace(/-/g, " ")}
                     </dd>
@@ -500,8 +497,7 @@ export function EligibilityForm() {
             <CardContent className="p-6 sm:p-8">
               <h3 className="font-heading font-semibold text-primary text-lg mb-2">What you can do next</h3>
               <p className="text-sm text-text-secondary mb-5">
-                If you would like us to look at your case properly, create an account or sign in to
-                continue. You can also ask us a question first — no obligation.
+                If you would like us to look at your case properly, create an account or sign in to continue. You can also ask us a question first — no obligation.
               </p>
               <div className="flex flex-col sm:flex-row flex-wrap gap-3">
                 <Link
@@ -522,10 +518,7 @@ export function EligibilityForm() {
                   </svg>
                   I already have an account
                 </Link>
-                <Link
-                  href="/contact"
-                  className="inline-flex items-center justify-center font-semibold px-4 py-2.5 rounded-lg text-royal hover:underline"
-                >
+                <Link href="/contact" className="inline-flex items-center justify-center font-semibold px-4 py-2.5 rounded-lg text-royal hover:underline">
                   Ask us a question
                 </Link>
               </div>
@@ -538,14 +531,6 @@ export function EligibilityForm() {
           </Card>
         </div>
       )}
-
-      <div className="mt-8">
-        <Alert variant="warning" title="An honest caveat">
-          This check is a general guide, not a decision or a promise. We are an independent company and do
-          not guarantee removal from debt review or any outcome. All service periods are targets only,
-          subject to eligibility, document completeness, professional review and third-party processing.
-        </Alert>
-      </div>
-    </>
+    </div>
   );
 }
