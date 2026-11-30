@@ -18,7 +18,7 @@ export default function LoginPage() {
   const [signedIn, setSignedIn] = useState(false);
   const [showResetInfo, setShowResetInfo] = useState(false);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const next: FieldErrors = {};
     if (!email.trim()) {
@@ -32,7 +32,23 @@ export default function LoginPage() {
       next.password = "Passwords are at least 6 characters.";
     }
     setErrors(next);
-    if (Object.keys(next).length === 0) setSignedIn(true);
+    if (Object.keys(next).length !== 0) return;
+
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password, remember }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setErrors((prev) => ({ ...prev, submit: data.error || "Sign-in failed." }));
+        return;
+      }
+      setSignedIn(true);
+    } catch {
+      setErrors((prev) => ({ ...prev, submit: "Sign-in could not be completed. Please try again." }));
+    }
   }
 
   return (

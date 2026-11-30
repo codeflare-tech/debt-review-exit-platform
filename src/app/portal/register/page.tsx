@@ -35,7 +35,7 @@ export default function RegisterPage() {
     setForm((current) => ({ ...current, [field]: value }));
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const next: FieldErrors = {};
 
@@ -61,7 +61,29 @@ export default function RegisterPage() {
     if (!acceptedTerms) next.terms = "Please accept the terms and POPIA notice to continue.";
 
     setErrors(next);
-    if (Object.keys(next).length === 0) setRegistered(true);
+    if (Object.keys(next).length !== 0) return;
+
+    try {
+      const res = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fullName: form.fullName,
+          email: form.email,
+          phone: form.phone,
+          idNumber: form.idNumber,
+          password: form.password,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setErrors((prev) => ({ ...prev, submit: data.error || "Registration could not be completed." }));
+        return;
+      }
+      setRegistered(true);
+    } catch {
+      setErrors((prev) => ({ ...prev, submit: "Registration could not be completed. Please try again." }));
+    }
   }
 
   return (
@@ -113,22 +135,22 @@ export default function RegisterPage() {
               <div className="mx-auto w-14 h-14 rounded-full bg-teal-50 flex items-center justify-center mb-5">
                 <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#20B99A" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5L20 7" /></svg>
               </div>
-              <h2 className="font-heading font-bold text-2xl text-primary mb-2">Registration preview complete</h2>
+              <h2 className="font-heading font-bold text-2xl text-primary mb-2">Account created</h2>
               <p className="text-sm text-text-secondary leading-relaxed mb-6">
-                This is a demonstration state only — no account was created and nothing was saved, because database and authentication wiring is still pending.
+                Your details are saved to the live platform and you are signed in automatically.
               </p>
               <Link
-                href="/portal/login"
-                className="inline-flex items-center justify-center w-full bg-royal text-white font-semibold px-6 py-3 rounded-lg hover:bg-primary transition-colors"
+                href="/portal/dashboard"
+                className="inline-flex items-center justify-center w-full bg-royal text-white font-semibold px-6 py-3 rounded-lg hover:bg-primary transition-colors mb-3"
               >
-                Go to sign in
+                Go to your dashboard
               </Link>
               <button
                 type="button"
                 onClick={() => { setRegistered(false); setForm(EMPTY_FORM); setAcceptedTerms(false); setErrors({}); }}
-                className="mt-4 text-sm font-semibold text-royal hover:underline"
+                className="text-sm font-semibold text-royal hover:underline"
               >
-                Edit my details again
+                Create another account
               </button>
             </div>
           ) : (
@@ -138,8 +160,8 @@ export default function RegisterPage() {
                 <p className="text-sm text-text-secondary">Tell us a little about yourself to begin.</p>
               </div>
 
-              <Alert variant="info" title="Preview mode" dismissable>
-                This form validates your input and shows a confirmation state. No data is transmitted or stored — live persistence is pending.
+              <Alert variant="info" title="Live registration" dismissable>
+                Your details are transmitted to the live platform, saved to the database, and you are signed in automatically after registering.
               </Alert>
 
               <form onSubmit={handleSubmit} className="mt-6 bg-surface rounded-2xl border border-divider shadow-sm p-6 sm:p-8" noValidate>
