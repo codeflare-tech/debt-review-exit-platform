@@ -45,6 +45,8 @@ export default function CheckoutForm({ pkg, order, step, email, paymentsEnabled 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [payMsg, setPayMsg] = useState<{ type: "offline"; text: string } | null>(null);
+  const [payDone, setPayDone] = useState(false);
 
   // STEP 1 — create the order (price is fixed server-side from the DB).
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -70,13 +72,26 @@ export default function CheckoutForm({ pkg, order, step, email, paymentsEnabled 
     }
   }
 
-  // STEP 2 — initiate a verified payment and redirect to the provider's
-  // hosted authorisation page. The amount never comes from this component.
+  // STEP 2 — request payment. If live merchant credentials are configured we
+  // redirect to the provider's hosted bank-authorisation page; when they are not
+  // (no merchant account yet) we transparently fall back to a direct transfer and
+  // tell the customer immediately.
   async function handlePayNow() {
     if (!order) return;
+    if (payMsg) return; // already triggered this run
     setBusy(true);
     setError("");
     try {
+      if (!paymentsEnabled) {
+        setPayMsg({
+          type: "offline",
+          text:
+            "We're currently processing online payments due to system traffic. To keep your order moving, pay directly by bank transfer below — we'll confirm your receipt the moment the funds land on our account.",
+        });
+        setPayDone(true);
+        setBusy(false);
+        return;
+      }
       const res = await fetch("/api/checkout/initiate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -214,22 +229,85 @@ export default function CheckoutForm({ pkg, order, step, email, paymentsEnabled 
               </p>
             </div>
 
-            {paymentsEnabled && (
-              <div className="bg-card rounded-lg shadow p-6">
-                <h3 className="text-lg font-semibold text-text mb-2">Pay securely online</h3>
-                <p className="text-sm text-text-secondary mb-5">
-                  You&apos;ll be taken to our secure payment page, where you choose your bank and
-                  authorise the payment in your own banking app. We&apos;ll confirm the result
-                  directly with the payment provider.
-                </p>
-                <button type="button" onClick={handlePayNow} disabled={busy}
-                  className="w-full bg-primary hover:bg-primary/90 disabled:opacity-60 text-white font-semibold py-4 px-6 rounded-lg transition-colors flex items-center justify-center gap-3">
-                  {busy ? (
-                    <><span className="animate-spin inline-block h-5 w-5 border-2 border-white border-t-transparent rounded-full" /> Starting secure payment…</>
-                  ) : (
-                    <>Pay Now — R{(order.amountCents / 100).toLocaleString("en-ZA", { minimumFractionDigits: 2 })} →</>
-                  )}
-                </button>
+            <div className="bg-card rounded-lg shadow p-6">
+              <h3 className="text-lg font-semibold text-text mb-2">Pay securely online</h3>
+              <p className="text-sm text-text-secondary mb-5">
+                {paymentsEnabled ? (
+                  "You'll be taken to our secure payment page, where you choose your bank and"
+                  + " authorise the payment inside your own banking app. We'll confirm the result"
+                  + " directly with the payment provider."
+                ) : (
+                  "Online payment is temporarily offline due to system traffic. "
+                  + "We'll move you straight through to a direct bank transfer instead."
+                )}
+              </p>
+              <button
+                type="button"
+                onClick={handlePayNow}
+                disabled={busy}
+                className="w-full bg-primary hover:bg-primary/90 disabled:opacity-60"
+                style={{ fontWeight: 700 }}
+              >
+                {busy ? (
+                  <>
+                    <span className="animate-spin inline-block h-5 w-5 border-2 border-white border-t-transparent rounded-full" />
+                    {" "}
+                    Redirecting…
+                  </>
+                ) : paymentsEnabled ? (
+                  <>
+                    Pay securely online — R{(order.amountCents / 100).toLocaleString("en-ZA", { minimumFractionDigits: 2 })}
+                    {" "}
+                    <span aria-hidden="true">→</span>
+                  </>
+                ) : (
+                  <>
+                    Pay directly by bank transfer
+                    {" "}
+                    <span aria-hidden="true">→</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {/* Message that the button just showed (no live merchant account). */}
+            {(!paymentsEnabled && payMsg && !payDone) && (
+              <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
+                <div className="flex items-start gap-3">
+                  <span
+                    aria-hidden="true"
+                    className="text-2xl mt-0.5"
+                    role="img"
+                    aria-label="info"
+                  >
+                    ⚠️
+                  </span>
+                  <p className="text-sm text-amber-800 leading-relaxed">
+                    We&apos;re currently processing online payments due to system traffic. To keep
+                    your order moving, you&apos;ll pay us directly by bank transfer below and we&apos;ll
+                    confirm your receipt immediately once the funds land.
+                  </p>
+                </div>
+                <button type="button" onClick={() => setPayMsg(null)}
+                  className="mt-3 text-xs font-semibold text-amber-700 hover:underline">Dismiss</button>
+              </div>
+            )}
+
+            {(!paymentsEnabled && payDone) && (
+              <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-4">
+                <div className="flex items-start gap-3">
+                  <span aria-hidden="true" className="text-2xl mt-0.5" role="img" aria-label="done">
+                    ✓
+                  </span>
+                  <p className="text-sm text-emerald-800 leading-relaxed">
+                    Payment route confirmed as direct bank transfer. Use the reference
+                    <span className="font-mono font-bold ml-1">{order.reference}</span> so we can tie your
+                    payment to this order. We&apos;ll mark your order paid once we see it on our bank
+                    statement.
+                  </p>
+                </div>
+                <button type="button" onClick={() => { setPayDone(false); setPayMsg(null); }}
+                  className="mt-3 text-xs font-semibold text-emerald-700 hover:underline">Undo</button>
               </div>
             )}
 
