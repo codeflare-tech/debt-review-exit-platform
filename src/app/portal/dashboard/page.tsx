@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Alert, Badge, Card, CardContent, CardDescription, CardHeader, CardTitle, ProgressTrack } from "@/components/ui";
 import { COMPLIANCE_DISCLAIMER } from "@/lib/site-config";
@@ -27,6 +28,8 @@ function StatIcon({ kind }: { kind: "clock" | "file" | "calendar" | "shield" }) 
 
 export default async function DashboardPage() {
   const user = await getSessionUser();
+  if (!user) redirect("/portal/login");
+
   const docs = await prisma.document.findMany({
     where: { clientId: user?.id },
     orderBy: { uploadedAt: "desc" },
@@ -50,8 +53,8 @@ export default async function DashboardPage() {
     ? await prisma.package.findUnique({ where: { id: application.packageId }, select: { targetServiceWeeks: true, durationLabel: true } })
     : null;
 
-  const fullName: string = user?.fullName?.trim() || user?.email?.split("@")[0]?.replace(/[._-]/g, " ") || "there";
-  const displayName = fullName.split(" ").map((w) => w.charAt(0).toUpperCase()).join(" ") || "There";
+  const fullName: string = user?.fullName?.trim() || user?.email?.split("@")[0]?.replace(/[._-]/g, " ") || "";
+  const displayName = fullName ? fullName.split(" ").map((w) => w.charAt(0).toUpperCase()).join(" ") : "Client";
 
   const submittedDays = application?.submittedAt ? Math.max(0, Math.floor((Date.now() - new Date(application.submittedAt).getTime()) / 86400000)) : null;
   const targetDuration = packageItem?.targetServiceWeeks ?? null;
