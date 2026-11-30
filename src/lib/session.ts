@@ -6,6 +6,7 @@
 
 import { cookies } from "next/headers";
 import { prisma } from "./prisma";
+import { verifySessionToken } from "@/lib/auth";
 
 export interface SessionData {
   userId: string;
@@ -56,12 +57,14 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   const cookieStore = await cookies();
   const raw = cookieStore.get(COOKIE_NAME)?.value ?? null;
   if (!raw) return null;
-  const data = verifySession(raw);
-  if (!data) return null;
+
+  // The login route signs a JWT (base64url(payload).base64url(hmac)). Verify it.
+  const payload = verifySessionToken(raw);
+  if (!payload) return null;
 
   // Lightly validate the user still exists and is active
   const user = await prisma.user.findUnique({
-    where: { id: data.userId },
+    where: { id: payload.userId },
     select: {
       id: true,
       fullName: true,
@@ -78,7 +81,20 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   if (!user || !user.isActive || user.isSuspended || (user.lockoutUntil && user.lockoutUntil > new Date())) {
     return null;
   }
-  return { ...data, ...user };
+
+  return {
+    userId: payload.userId,
+    role: payload.role,
+    email: payload.email,
+    isTwoFactorEnabled: user.isTwoFactorEnabled,
+    isEmailVerified: user.isEmailVerified,
+    isEmailConfirmed: user.isEmailConfirmed,
+    isPhoneVerified: user.isPhoneVerified,
+    isSuspended: user.isSuspended,
+    failedLoginCount: user.failedLoginCount,
+    id: user.id,
+    fullName: user.fullName,
+  };
 }
 
 export function setSessionCookie(value: string, res: Response): Response {
