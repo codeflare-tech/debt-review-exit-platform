@@ -19,6 +19,12 @@ export interface SessionData {
   failedLoginCount: number;
 }
 
+/** Resolved session record: session payload merged with the live user record. */
+export interface SessionUser extends SessionData {
+  id: string;
+  fullName: string | null;
+}
+
 const COOKIE_NAME = "dre_session";
 const COOKIE_SECRET = process.env.COOKIE_SECRET ?? process.env.SESSION_SECRET ?? "dev-only-change-me";
 
@@ -46,7 +52,7 @@ function verifySession(cookieValue: string): SessionData | null {
   }
 }
 
-export async function getSessionUser(): Promise<SessionData | null> {
+export async function getSessionUser(): Promise<SessionUser | null> {
   const cookieStore = await cookies();
   const raw = cookieStore.get(COOKIE_NAME)?.value ?? null;
   if (!raw) return null;
@@ -58,6 +64,7 @@ export async function getSessionUser(): Promise<SessionData | null> {
     where: { id: data.userId },
     select: {
       id: true,
+      fullName: true,
       isActive: true,
       isSuspended: true,
       failedLoginCount: true,

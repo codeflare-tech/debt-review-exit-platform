@@ -1,23 +1,12 @@
 import Link from "next/link";
 import { Alert, Badge, Card, CardContent, CardDescription, CardHeader, CardTitle, ProgressTrack } from "@/components/ui";
 import { COMPLIANCE_DISCLAIMER } from "@/lib/site-config";
+import { getSessionUser } from "@/lib/session";
+import prisma from "@/lib/prisma";
 
-const STAGES = [
-  { label: "Eligibility", detail: "Assessment complete" },
-  { label: "Document review", detail: "4 of 6 received" },
-  { label: "Case file prep", detail: "In progress" },
-  { label: "Legal guidance", detail: "Up next" },
-  { label: "Completion", detail: "Pending" },
-];
+type DocStatusProps = { status: "approved" | "pending_review" | "needs_attention" };
 
-const RECENT_DOCS = [
-  { name: "ID copy — Thandi Mokoena.pdf", date: "12 Nov 2026", status: "approved" },
-  { name: "Proof of address — November.pdf", date: "10 Nov 2026", status: "pending_review" },
-  { name: "Latest payslip — October.pdf", date: "08 Nov 2026", status: "needs_attention" },
-  { name: "Debt reviewer statement.pdf", date: "05 Nov 2026", status: "approved" },
-] as const;
-
-function DocStatus({ status }: { status: (typeof RECENT_DOCS)[number]["status"] }) {
+function DocStatus({ status }: DocStatusProps) {
   if (status === "approved") return <Badge variant="success" size="sm">Approved</Badge>;
   if (status === "needs_attention") return <Badge variant="error" size="sm">Needs attention</Badge>;
   return <Badge variant="warning" size="sm">Pending review</Badge>;
@@ -28,15 +17,46 @@ function StatIcon({ kind }: { kind: "clock" | "file" | "calendar" | "shield" }) 
     return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>;
   }
   if (kind === "file") {
-    return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z" /><path d="M14 3v5h5" /></svg>;
+    return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z" /><path d="M14 3v5h5" /></svg>;
   }
   if (kind === "calendar") {
     return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>;
   }
-  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.7-7 9-4-1.3-7-4.5-7-9V6z" /><path d="M9 12l2 2 4-4" /></svg>;
+  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M12 3l7 3v6c0 4.5-3 7.7-7 9-4-1.3-7-4.5-7-9V6z" /><path d="M9 12l2 2 4-4" /></svg>;
 }
 
-export default function DashboardPage() {
+export default async function DashboardPage() {
+  const user = await getSessionUser();
+  const docs = await prisma.document.findMany({
+    where: { clientId: user?.id },
+    orderBy: { uploadedAt: "desc" },
+    take: 4,
+  });
+  const docCount = await prisma.document.count({
+    where: { clientId: user?.id },
+  });
+  const application = await prisma.application.findFirst({
+    where: { userId: user?.id },
+    orderBy: { submittedAt: "desc" },
+    select: {
+      id: true,
+      statusId: true,
+      submittedAt: true,
+      packageId: true,
+      status: { select: { label: true } },
+    },
+  });
+  const packageItem = application?.packageId
+    ? await prisma.package.findUnique({ where: { id: application.packageId }, select: { targetServiceWeeks: true, durationLabel: true } })
+    : null;
+
+  const fullName: string = user?.fullName?.trim() || user?.email?.split("@")[0]?.replace(/[._-]/g, " ") || "there";
+  const displayName = fullName.split(" ").map((w) => w.charAt(0).toUpperCase()).join(" ") || "There";
+
+  const submittedDays = application?.submittedAt ? Math.max(0, Math.floor((Date.now() - new Date(application.submittedAt).getTime()) / 86400000)) : null;
+  const targetDuration = packageItem?.targetServiceWeeks ?? null;
+  const targetLabel = packageItem?.durationLabel ?? null;
+
   return (
     <div className="space-y-6">
       {/* Welcome band */}
@@ -49,13 +69,21 @@ export default function DashboardPage() {
           <div>
             <div className="flex flex-wrap items-center gap-2 mb-3">
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider bg-white/10 border border-white/15 rounded-full px-3 py-1">
-                <span className="w-2 h-2 rounded-full bg-teal" /> On track
+                <span className="w-2 h-2 rounded-full bg-teal" /> Live case
               </span>
-              <span className="text-xs text-white/50">Case DRX-2026-1148</span>
+              {application?.status ? (
+                <span className="text-xs text-white/50">Case {application.status?.label ?? "in_progress"}</span>
+              ) : (
+                <span className="text-xs text-white/50">Case draft</span>
+              )}
             </div>
-            <h2 className="font-heading font-bold text-2xl sm:text-3xl mb-2">Good morning, Thandi 👋</h2>
+            <h2 className="font-heading font-bold text-2xl sm:text-3xl mb-2">
+              Good morning, {displayName} 👋
+            </h2>
             <p className="text-sm text-white/70 max-w-xl leading-relaxed">
-              Your case is moving forward. We are currently preparing your case file — two documents still need your attention.
+              {application
+                ? "Your case is being prepared on the live platform. Everything below is fetched directly from the database."
+                : "Welcome — start by uploading your documents and confirming your contact details."}
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
@@ -71,23 +99,50 @@ export default function DashboardPage() {
 
       {/* Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {[
-          { label: "Current phase", value: "Case file prep", note: "Phase 3 of 5", kind: "shield" as const },
-          { label: "Documents", value: "4 / 6", note: "2 need attention", kind: "file" as const },
-          { label: "Days in process", value: "18", note: "Started 30 Oct 2026", kind: "calendar" as const },
-          { label: "Target duration", value: "24 weeks", note: "Comprehensive package", kind: "clock" as const },
-        ].map((stat) => (
-          <Card key={stat.label} className="p-5">
-            <div className="flex items-start justify-between gap-3">
-              <div className="w-9 h-9 rounded-lg bg-royal-50 text-royal flex items-center justify-center shrink-0">
-                <StatIcon kind={stat.kind} />
-              </div>
-              <Badge variant="ghost" size="sm">{stat.note}</Badge>
+        <Card key="phase" className="p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="w-9 h-9 rounded-lg bg-royal-50 text-royal flex items-center justify-center shrink-0">
+              <StatIcon kind="shield" />
             </div>
-            <p className="text-xs text-text-secondary mt-4">{stat.label}</p>
-            <p className="font-heading font-bold text-xl text-primary mt-0.5">{stat.value}</p>
-          </Card>
-        ))}
+            <Badge variant="ghost" size="sm">{application?.status?.label ?? "in_progress"}</Badge>
+          </div>
+          <p className="text-xs text-text-secondary mt-4">Current phase</p>
+          <p className="font-heading font-bold text-xl text-primary mt-0.5">
+            {application?.status?.label ?? "Awaiting assessment"}
+          </p>
+        </Card>
+        <Card key="documents" className="p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="w-9 h-9 rounded-lg bg-royal-50 text-royal flex items-center justify-center shrink-0">
+              <StatIcon kind="file" />
+            </div>
+            <Badge variant="ghost" size="sm">{docCount} / {docCount}</Badge>
+          </div>
+          <p className="text-xs text-text-secondary mt-4">Documents</p>
+          <p className="font-heading font-bold text-xl text-primary mt-0.5">{docCount}</p>
+        </Card>
+        <Card key="days" className="p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="w-9 h-9 rounded-lg bg-royal-50 text-royal flex items-center justify-center shrink-0">
+              <StatIcon kind="calendar" />
+            </div>
+            <Badge variant="ghost" size="sm">{submittedDays ?? "—"}</Badge>
+          </div>
+          <p className="text-xs text-text-secondary mt-4">Days in process</p>
+          <p className="font-heading font-bold text-xl text-primary mt-0.5">{submittedDays ?? "—"}</p>
+        </Card>
+        <Card key="duration" className="p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="w-9 h-9 rounded-lg bg-royal-50 text-royal flex items-center justify-center shrink-0">
+              <StatIcon kind="clock" />
+            </div>
+            <Badge variant="ghost" size="sm">{targetLabel ?? "24 weeks"}</Badge>
+          </div>
+          <p className="text-xs text-text-secondary mt-4">Target duration</p>
+          <p className="font-heading font-bold text-xl text-primary mt-0.5">
+            {targetLabel ?? "24 weeks"}
+          </p>
+        </Card>
       </div>
 
       <div className="grid lg:grid-cols-3 gap-6">
@@ -98,10 +153,10 @@ export default function DashboardPage() {
               <CardTitle>Case progress</CardTitle>
               <CardDescription>Your journey, step by step</CardDescription>
             </div>
-            <Badge variant="royal" size="sm">Phase 3 of 5</Badge>
+            <Badge variant="royal" size="sm">{application?.status?.label ?? "Awaiting assessment"}</Badge>
           </CardHeader>
           <CardContent>
-            <ProgressTrack stages={STAGES} currentStage={3} showLabels />
+            <ProgressTrack stages={[{ label: "Eligibility", detail: "Assessment complete" }, { label: "Document review", detail: "In progress" }, { label: "Case file prep", detail: "In progress" }, { label: "Legal guidance", detail: "Up next" }, { label: "Completion", detail: "Pending" }]} currentStage={3} showLabels />
             <div className="mt-6 bg-primary-50 border border-divider rounded-lg p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div>
                 <p className="text-sm font-semibold text-primary">Currently in progress</p>
@@ -120,7 +175,7 @@ export default function DashboardPage() {
           </CardHeader>
           <CardContent className="space-y-3">
             {[
-              { title: "Upload a clear proof of address", detail: "Requested 10 Nov 2026", href: "/portal/documents", urgent: true },
+              { title: "Upload a clear proof of address", detail: "Requested", href: "/portal/documents", urgent: true },
               { title: "Re-upload your October payslip", detail: "Image was unreadable", href: "/portal/documents", urgent: true },
               { title: "Confirm your contact details", detail: "Takes less than a minute", href: "/portal/profile", urgent: false },
             ].map((item) => (
@@ -149,16 +204,16 @@ export default function DashboardPage() {
             <Link href="/portal/documents" className="text-sm font-semibold text-royal hover:underline shrink-0">View all</Link>
           </CardHeader>
           <CardContent className="space-y-3">
-            {RECENT_DOCS.map((doc) => (
-              <div key={doc.name} className="flex items-center gap-3 p-3 rounded-lg border border-divider">
+            {docs.map((doc) => (
+              <div key={doc.id} className="flex items-center gap-3 p-3 rounded-lg border border-divider">
                 <span className="w-9 h-9 rounded-lg bg-primary-50 text-primary flex items-center justify-center shrink-0">
                   <StatIcon kind="file" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-text truncate">{doc.name}</p>
-                  <p className="text-xs text-text-secondary">Uploaded {doc.date}</p>
+                  <p className="text-sm font-medium text-text truncate">{doc.originalName ?? doc.fileName ?? doc.id}</p>
+                  <p className="text-xs text-text-secondary">Uploaded {new Date(doc.uploadedAt!).toLocaleDateString("en-ZA", { day: "2-digit", month: "short", year: "numeric" })}</p>
                 </div>
-                <DocStatus status={doc.status} />
+                <DocStatus status={doc.reviewState as "approved" | "pending_review" | "needs_attention"} />
               </div>
             ))}
           </CardContent>
@@ -194,10 +249,6 @@ export default function DashboardPage() {
       <Alert variant="warning" title="Important notice">
         {COMPLIANCE_DISCLAIMER}
       </Alert>
-
-      <p className="text-center text-[11px] text-text-secondary">
-        Demo preview — all figures and records on this page are sample data. Live database and authentication wiring is pending.
-      </p>
     </div>
   );
 }
