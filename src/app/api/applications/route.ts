@@ -167,11 +167,30 @@ export async function POST(req: NextRequest) {
         category = await prisma.documentCategory.findFirst({ where: { isActive: true } });
       }
       if (!category) {
-        console.error("No active document category found for upload");
-        return NextResponse.json(
-          { ok: false, error: "No document category configured. Please contact support." },
-          { status: 500 }
-        );
+        // Self-heal: production databases that predate the category seed (or
+        // hit a stale prisma migration ledger that falls back to `db push`)
+        // can have zero DocumentCategory rows. Create the defaults on demand.
+        const defaults = [
+          { slug: "identity", name: "Identity Document", description: "Smart ID or passport" },
+          { slug: "income", name: "Income Documents", description: "Payslips, bank statements, tax returns" },
+          { slug: "financial", name: "Financial Documents", description: "Statements and loan agreements" },
+          { slug: "other", name: "Other Documents", description: "Supporting documents" },
+        ];
+        for (const d of defaults) {
+          category = await prisma.documentCategory.upsert({
+            where: { slug: d.slug },
+            update: {},
+            create: { id: `cat-${d.slug}`, slug: d.slug, name: d.name, description: d.description, maxSizeMB: 25, allowedMimeTypes: "application/pdf,image/jpeg,image/png,image/webp", isActive: true },
+          });
+          if (category) break;
+        }
+        if (!category) {
+          console.error("No active document category found for upload");
+          return NextResponse.json(
+            { ok: false, error: "No document category configured. Please contact support." },
+            { status: 500 }
+          );
+        }
       }
 
       try {
