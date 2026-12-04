@@ -135,6 +135,12 @@ export async function POST(req: NextRequest) {
     await ensureDir(uploadDir);
     const uploaded: string[] = [];
     for (const { file, name } of uploadedFiles) {
+      if (file.size === 0) {
+        return NextResponse.json(
+          { ok: false, error: `Empty file: ${name}` },
+          { status: 400 }
+        );
+      }
       if (file.size > MAX_FILE_SIZE) {
         return NextResponse.json(
           { ok: false, error: `File too large: ${name} (max 25 MB)` },
