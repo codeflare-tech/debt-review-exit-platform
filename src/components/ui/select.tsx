@@ -62,7 +62,8 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
 Select.displayName = "Select";
 
 export interface CheckboxProps {
-  label: string;
+  id?: string;
+  label: React.ReactNode;
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
@@ -71,6 +72,7 @@ export interface CheckboxProps {
 }
 
 export const Checkbox = ({
+  id,
   label,
   checked,
   onChange,
@@ -82,6 +84,7 @@ export const Checkbox = ({
     <label className={`flex items-start gap-2.5 cursor-pointer group ${className}`}>
       <div className="relative">
         <input
+          id={id}
           type="checkbox"
           checked={checked}
           onChange={(e) => onChange(e.target.checked)}
