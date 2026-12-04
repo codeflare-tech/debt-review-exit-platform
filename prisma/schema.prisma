@@ -215,7 +215,7 @@ model Package {
   createdAt          DateTime         @default(now()) @map("created_at")
   updatedAt          DateTime         @updatedAt @map("updated_at")
   packageFeatures    PackageFeature[] @relation("PackageFeaturePackage")
-  application        Application?     @relation("ApplicationPackage")
+  applications Application[] @relation("ApplicationPackage")
   feeDisclosures     FeeDisclosure[]  @relation("PackageFeeDisclosure")
   invoices           Invoice[]        @relation("InvoicePackage")
 }
@@ -267,7 +267,7 @@ model Application {
   referenceNumber        String                     @unique
   userId                 String
   user                   User                       @relation("ApplicationUser", fields: [userId], references: [id], onDelete: Cascade)
-  packageId              String                     @unique
+  packageId              String
   package                Package                    @relation("ApplicationPackage", fields: [packageId], references: [id], onDelete: SetNull)
   clientRef              String?
   statusId               String
@@ -278,6 +278,11 @@ model Application {
   submittedAt            DateTime?
   nextAction             String?
   internalNotes          String?
+  personalInfo           Json?
+  employmentInfo         Json?
+  expensesInfo           Json?
+  debtInfo               Json?
+  consent                Json?
   statusHistory          ApplicationStatusHistory[] @relation("ApplicationStatusHistoryApp")
   documents              Document[]                 @relation("ApplicationDocuments")
   messages               Message[]                  @relation("ApplicationMessages")
